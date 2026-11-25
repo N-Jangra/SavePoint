@@ -141,8 +141,8 @@ test("Change cover shows on-device copies and works offline", () => {
   const app = read("frontend/app.js");
   assert.match(app, /function coverCandidates\(item, local = \{\}\)/);
   assert.match(app, /loadItemImages\?\.\(item\)/);
-  assert.match(app, /return navigator\.onLine \? rows : rows\.filter\(row => row\.src !== row\.url\)/);
-  assert.match(app, /No saved pictures for this game yet/);
+  assert.match(app, /if \(src && src !== url\) rows\.push\(\{ url, src \}\)/);
+  assert.match(app, /No saved image copy is linked to this game yet/);
 });
 
 test("fast scrolling and load more stay ahead of the viewport", () => {

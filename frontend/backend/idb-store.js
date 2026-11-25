@@ -2,7 +2,7 @@
 // so a save touches only changed games instead of rewriting one huge JSON blob
 // into localStorage (5 MB cap, synchronous, blocks the UI thread).
 (root => {
-  const DB_NAME = "savepoint_library", VERSION = 5;
+  const DB_NAME = "savepoint_library", VERSION = 6;
   let dbPromise = null;
   // Keep compact signatures instead of a second full JSON copy of every game.
   // With 10k records the old cache duplicated the complete library in JS heap.
@@ -68,8 +68,9 @@
         }
         // Full detail artwork has a separate, persistent cache. The bounded
         // `thumbs` store is also used by list cards and shares, so gallery and
-        // still images must not be evicted by its thumbnail LRU.
-        if (!db.objectStoreNames.contains("images")) db.createObjectStore("images", { keyPath: "key" });
+        // still images must not be evicted by its bounded thumbnail cache.
+        const images = db.objectStoreNames.contains("images") ? request.transaction.objectStore("images") : db.createObjectStore("images", { keyPath: "key" });
+        if (!images.indexNames.contains("sig")) images.createIndex("sig", "sig", { unique: false });
       };
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
@@ -211,10 +212,23 @@
     rows.forEach((row, index) => { if (row?.blob && row.sig === entries[index][1]) hits.push([row.key, row.blob]); });
     return hits;
   }
+  async function getImagesBySignature(signatures = []) {
+    const keys = [...new Set(signatures.filter(value => typeof value === "string" && value))];
+    if (!keys.length) return [];
+    const db = await open(), store = db.transaction("images", "readonly").objectStore("images");
+    const groups = await Promise.all(keys.map(signature => result(store.index("sig").getAll(signature))));
+    const hits = [];
+    groups.forEach((rows, index) => {
+      const row = rows.filter(value => value?.blob).sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0))[0];
+      if (!row) return;
+      hits.push([keys[index], row.blob]);
+    });
+    return hits;
+  }
   async function putImages(entries) {
     if (!entries.length) return;
-    const db = await open(), tx = db.transaction("images", "readwrite"), store = tx.objectStore("images");
-    entries.forEach(([key, sig, blob]) => store.put({ key, sig, blob }));
+    const db = await open(), tx = db.transaction("images", "readwrite"), store = tx.objectStore("images"), at = Date.now();
+    entries.forEach(([key, sig, blob]) => store.put({ key, sig, blob, at }));
     await done(tx);
   }
   async function clearImages() {
@@ -227,7 +241,7 @@
     return row?.value || null;
   }
 
-  const core = Object.freeze({ open, loadAll, save, saveSome, getThumbs, putThumbs, listThumbKeys, trimThumbs, clearThumbs, getImages, putImages, clearImages, getDetails });
+  const core = Object.freeze({ open, loadAll, save, saveSome, getThumbs, putThumbs, listThumbKeys, trimThumbs, clearThumbs, getImages, getImagesBySignature, putImages, clearImages, getDetails });
   root.SplitAppIDBCore = core;
   if (typeof window === "undefined") return; // inside the data worker: expose the core only
 
@@ -284,6 +298,7 @@
     trimThumbs: max => call("trimThumbs", max),
     clearThumbs: () => call("clearThumbs"),
     getImages: entries => call("getImages", entries),
+    getImagesBySignature: signatures => call("getImagesBySignature", signatures),
     putImages: entries => call("putImages", entries),
     clearImages: () => call("clearImages"),
     getDetails: id => call("getDetails", id),

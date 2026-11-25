@@ -511,6 +511,22 @@ public class BackupFolderPlugin extends Plugin {
         storageExecutor.execute(() -> doDeleteFile(call));
     }
 
+    @PluginMethod
+    public void deleteNestedFile(PluginCall call) {
+        storageExecutor.execute(() -> {
+            try {
+                String treeUriStr = call.getString("uri"), fileName = call.getString("fileName");
+                JSArray dirPath = call.getArray("dirPath");
+                if (treeUriStr == null || fileName == null || dirPath == null) throw new Exception("Missing folder, path, or file name");
+                Uri treeUri = Uri.parse(treeUriStr);
+                Uri directory = getOrCreateDir(treeUri, jsArrayToStringArray(dirPath));
+                Uri target = findChildDocument(treeUri, directory, fileName);
+                boolean deleted = target != null && DocumentsContract.deleteDocument(getContext().getContentResolver(), target);
+                call.resolve(new JSObject().put("success", deleted));
+            } catch (Exception e) { call.reject("Failed to delete saved artwork: " + e.getMessage(), e); }
+        });
+    }
+
     private void doDeleteFile(PluginCall call) {
         String uriStr = call.getString("uri");
         if (uriStr == null) {
@@ -675,6 +691,15 @@ public class BackupFolderPlugin extends Plugin {
         return created;
     }
 
+    private Uri getOrCreateReplacementFile(Uri treeUri, Uri parentDirUri, String fileName, String mimeType) throws Exception {
+        Uri existing = findChildDocument(treeUri, parentDirUri, fileName);
+        if (existing != null) {
+            try { DocumentsContract.deleteDocument(getContext().getContentResolver(), existing); }
+            catch (Exception ignored) { /* Reopen and truncate below if provider cannot delete. */ }
+        }
+        return getOrCreateFile(treeUri, parentDirUri, fileName, mimeType);
+    }
+
     // Writes textContent to <root>/<dirPath...>/<fileName>, creating any missing folders.
     // Used by the savepoint-db/ category/item folder-tree mirror.
     @PluginMethod
@@ -836,7 +861,8 @@ public class BackupFolderPlugin extends Plugin {
             Uri treeUri = Uri.parse(treeUriStr);
             String[] dirPath = jsArrayToStringArray(dirPathArr);
             Uri dirUri = getOrCreateDir(treeUri, dirPath);
-            Uri fileUri = getOrCreateFile(treeUri, dirUri, fileName, "application/octet-stream");
+            String mimeType = call.getString("mimeType", "application/octet-stream");
+            Uri fileUri = getOrCreateReplacementFile(treeUri, dirUri, fileName, mimeType);
 
             byte[] bytes = Base64.decode(base64Content, Base64.DEFAULT);
 

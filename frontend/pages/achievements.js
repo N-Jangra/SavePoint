@@ -232,7 +232,9 @@
   const wrapText = (ctx, text, maxWidth) => { const lines = []; let line = ""; String(text).split(/\s+/).filter(Boolean).forEach(word => { const next = line ? `${line} ${word}` : word; if (ctx.measureText(next).width > maxWidth && line) { lines.push(line); line = word; } else line = next; }); if (line) lines.push(line); return lines; };
   const loadImage = async src => {
     let url = src, revoke = false;
-    try { const res = await fetch(src); if (res.ok) { url = URL.createObjectURL(new Blob([await res.text()], { type: "image/svg+xml" })); revoke = true; } } catch (_) {}
+    try { const res = await fetch(src); if (!res.ok) throw new Error("Badge image request failed."); url = URL.createObjectURL(new Blob([await res.text()], { type: "image/svg+xml" })); revoke = true; } catch (_) {
+      try { const response = await fetch(src, { cache: "force-cache" }); if (response.ok) url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(await response.text())}`; } catch (_) {}
+    }
     return new Promise((resolve, reject) => { const img = new Image(); img.onload = () => { resolve(img); if (revoke) setTimeout(() => URL.revokeObjectURL(url), 2000); }; img.onerror = () => reject(new Error("Could not load the badge image.")); img.src = url; });
   };
   const shareImage = async (items, roles, id) => {

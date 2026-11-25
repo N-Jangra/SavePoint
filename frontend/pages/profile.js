@@ -3,6 +3,8 @@
   window.SplitAppPages = window.SplitAppPages || {};
   const stampOf = item => Number(item?.createdAt) || Number(item?.updatedAt) || 0;
   const isStatus = (item, status) => String(item?.status || "").toLowerCase() === status.toLowerCase();
+  let isLocalImageUrlAvailable = () => true;
+  const usableImage = value => /^(?:data:image\/|blob:)/i.test(String(value || "")) && (!/^blob:/i.test(String(value || "")) || isLocalImageUrlAvailable(value)) ? value : "";
   // Portrait art: the user's own cover, the on-device copy, then the online picture.
   // Artwork order: HowLongToBeat portrait, SteamDB portrait, HowLongToBeat screenshots, SteamDB screenshots, then any other saved picture.
   const artCandidates = item => {
@@ -10,8 +12,8 @@
     const steamId = String((item?.sourceIds || {}).steamdb || (item?.metadataSource === "steamdb" ? item?.providerId : "") || "").replace(/^app:/, "");
     const steamPortrait = /^\d+$/.test(steamId) ? [`https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${steamId}/library_600x900.jpg`, `https://cdn.cloudflare.steamstatic.com/steam/apps/${steamId}/library_600x900.jpg`] : [];
     const own = item?.metadataSource === "howlongtobeat" ? [details.portraitImage, item?.image] : [];
-    const gallery = (details.sections || []).filter(section => section.kind === "gallery").flatMap(section => section.items || []);
-    const shots = pick => gallery.filter(entry => pick(String(entry.title || ""))).map(entry => entry.image).filter(Boolean).slice(0, 3);
+    const gallery = (details.sections || []).flatMap((section, sectionIndex) => section?.kind === "gallery" ? (section.items || []).map((entry, index) => ({ entry, local: local[`cachedDetails.sections.${sectionIndex}.items.${index}.image`] || local[`imageUrl:${entry.image || entry.url || ""}`] || "" })) : []);
+    const shots = pick => gallery.filter(({ entry }) => pick(String(entry.title || ""))).map(({ entry, local: saved }) => saved || entry.image).filter(Boolean).slice(0, 3);
     const isHltb = title => /how\s*long|hltb/i.test(title);
     return [...new Set([
       item?.customCover,
@@ -21,20 +23,30 @@
       ...shots(isHltb), ...shots(title => !isHltb(title)),
       details.portraitImage, item?.localThumbnailData, local.image, item?.image, details.image,
       item?.localLandscapeData, local["cachedDetails.landscapeImage"], item?.backdrop, details.landscapeImage, details.backgroundImage
-    ].filter(Boolean))];
+    ].map(usableImage).filter(Boolean))];
   };
   const artOf = item => artCandidates(item)[0] || "";
   const artList = (item, landscape = false) => [...new Set((landscape ? [landscapeOf(item), ...artCandidates(item)] : artCandidates(item)).filter(Boolean))];
-  const landscapeOf = item => item?.localLandscapeData || item?.localImageData?.["cachedDetails.landscapeImage"] || item?.localImageData?.["cachedDetails.backgroundImage"] || item?.localImageData?.backdrop || item?.backdrop || item?.cachedDetails?.landscapeImage || item?.cachedDetails?.backgroundImage || "";
-  const localPending = (item, landscape) => Boolean(item && !item.customCover && (landscape ? !item.localLandscapeData : !item.localPortraitData && !item.localThumbnailData) && (item.thumbnailPath || item.localImageFiles?.length));
+  const landscapeOf = item => [item?.localLandscapeData, item?.localImageData?.["cachedDetails.landscapeImage"], item?.localImageData?.["cachedDetails.backgroundImage"], item?.localImageData?.backdrop, item?.backdrop, item?.cachedDetails?.landscapeImage, item?.cachedDetails?.backgroundImage].map(usableImage).find(Boolean) || "";
+  const hasLocalArtFolder = item => Boolean(item?.localImageFiles?.length);
+  const remoteArtOf = (item, landscape) => landscape
+    ? [item?.backdrop, item?.cachedDetails?.landscapeImage, item?.cachedDetails?.backgroundImage].find(value => /^https?:/i.test(String(value || ""))) || ""
+    : [item?.customCover, item?.image, item?.cachedDetails?.portraitImage, item?.cachedDetails?.image, ...(item?.cachedDetails?.sections || []).flatMap(section => (section.items || []).map(row => row.image || row.url))].find(value => /^https?:/i.test(String(value || ""))) || "";
+  const localPending = (item, landscape) => Boolean(item && !usableImage(item.customCover) && (landscape ? !usableImage(item.localLandscapeData) : !usableImage(item.localPortraitData) && !usableImage(item.localThumbnailData)) && (item.thumbnailPath || item.localImageFiles?.length));
   const fallbackArt = `<span class="profile-art-placeholder"><i data-lucide="gamepad-2" aria-hidden="true"></i></span>`;
   // Same deferred-image contract the rest of the app uses (observeDeferredImages / activateDeferredImage).
   const imgMarkup = (item, esc, { landscape = false, override = "" } = {}) => {
     const candidates = [...new Set([override, ...artList(item, landscape)].filter(Boolean))], src = candidates[0] || "";
-    const pending = !override && localPending(item, landscape);
+    const canLoadSavedArt = typeof window.SplitAppBackend?.cachedItemArt === "function";
+    // On some cold starts, provider details are available in IndexedDB while
+    // the lightweight/native record used by this page has not hydrated them.
+    // Still render a deferred image for saved titles so recoverArt can resolve
+    // the artwork by item ID from that local database.
+    const pending = !override && (localPending(item, landscape) || Boolean(canLoadSavedArt && (remoteArtOf(item, landscape) || item?.id != null)));
     if (!src && !pending) return fallbackArt;
     const rest = candidates.slice(1).join("\n");
-    return `<img data-deferred-image data-lazy-src="${esc(src)}"${rest ? ` data-fallback-srcs="${esc(rest)}"` : ""}${item?.id != null ? ` data-art-item="${esc(item.id)}" data-art-mode="${landscape ? "landscape" : "portrait"}"` : ""}${pending ? ` data-local-item-id="${esc(item.id)}" data-local-image-mode="${landscape ? "landscape" : "portrait"}"` : ""} alt="" loading="lazy" decoding="async" onload="this.style.display='';if(this.nextElementSibling)this.nextElementSibling.hidden=true" onerror="window.SplitAppPages.artError(this)">${fallbackArt.replace("<span", "<span hidden")}`;
+    const request = src || (pending ? remoteArtOf(item, landscape) : "");
+    return `<img data-deferred-image data-local-only="true" data-lazy-src="${esc(request)}"${rest ? ` data-fallback-srcs="${esc(rest)}"` : ""}${item?.id != null ? ` data-art-item="${esc(item.id)}" data-art-mode="${landscape ? "landscape" : "portrait"}"` : ""}${pending ? ` data-local-item-id="${esc(item.id)}" data-local-image-mode="${landscape ? "landscape" : "portrait"}"` : ""} alt="" loading="lazy" decoding="async" onload="this.style.display='';if(this.nextElementSibling)this.nextElementSibling.hidden=true" onerror="window.SplitAppPages.artError(this)">${fallbackArt.replace("<span", "<span hidden")}`;
   };
   const hoursOf = item => Math.max(0, Number(item?.progress) || 0);
   const duration = hours => {
@@ -70,10 +82,10 @@
   const writeJson = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch (_) {} };
   const readAvatar = () => { try { return localStorage.getItem(AVATAR_KEY) || ""; } catch (_) { return ""; } };
   const pref = (prefs, kind, name) => prefs[KINDS[kind].prefix + name] || (name === "Source" && kind === "avatar" ? "custom" : DEFAULTS[name]);
-  const imageOf = (item, kind) => (KINDS[kind].landscape ? landscapeOf(item) : artOf(item)) || flatCandidates(item, kind)[0]?.src || "";
-  const poolOf = (items, kind, source) => ["none", "custom", "pinned"].includes(source) ? [] : items.filter(item => imageOf(item, kind) && ({
+  const imageOf = (item, kind) => (KINDS[kind].landscape ? landscapeOf(item) : artOf(item)) || flatCandidates(item, kind)[0]?.src || remoteArtOf(item, KINDS[kind].landscape);
+  const poolOf = (items, kind, source, prefs = {}) => ["none", "custom", "pinned"].includes(source) ? [] : items.filter(item => imageOf(item, kind) && ({
     all: true, favorites: item.favorite, playing: isStatus(item, "Playing"), completed: isStatus(item, "Completed")
-  }[source] ?? true));
+  }[source] ?? (source === "selected" ? (prefs[kind === "cover" ? "profileCoverSelectedIds" : "profileAvatarSelectedIds"] || []).map(String).includes(String(item.id)) : source === "title" ? String(item.id) === String(prefs[kind === "cover" ? "profileCoverTitleId" : "profileAvatarTitleId"] || "") : true)));
 
   // A pinned profile image is one specific picture of one game (cover, thumbnail, background or screenshot).
   function candidatesOf(item, kind) {
@@ -81,16 +93,18 @@
     const group = title => { const row = { title, images: [] }; groups.push(row); return row; };
     const add = (row, label, remote, localSrc) => {
       if (!remote || !/^(https?:|data:image\/)/i.test(remote) || seen.has(remote)) return; seen.add(remote);
-      row.images.push({ label, value: remote, src: localSrc || remote });
+      const saved = usableImage(localSrc);
+      if (!saved) return;
+      row.images.push({ label, value: remote, src: saved });
     };
     const covers = group("Covers & thumbnails"), backgrounds = group("Backgrounds");
-    add(covers, "Cover", item.customCover || details.portraitImage || details.image || item.image, item.localPortraitData || item.localThumbnailData || local["cachedDetails.portraitImage"] || local["cachedDetails.image"]);
-    add(backgrounds, "Background", item.backdrop || details.landscapeImage || details.backgroundImage, item.localLandscapeData || local["cachedDetails.landscapeImage"] || local["cachedDetails.backgroundImage"]);
+    add(covers, "Cover", item.customCover || details.portraitImage || details.image || item.image, [item.localPortraitData, item.localThumbnailData, local["cachedDetails.portraitImage"], local["cachedDetails.image"]].map(usableImage).find(Boolean));
+    add(backgrounds, "Background", item.backdrop || details.landscapeImage || details.backgroundImage, [item.localLandscapeData, local["cachedDetails.landscapeImage"], local["cachedDetails.backgroundImage"]].map(usableImage).find(Boolean));
     (details.sections || []).forEach((section, sectionIndex) => {
       if (section?.kind !== "gallery") return;
       const title = String(section.title || "Images").replace(/\s*\(\d+\)\s*$/, ""), isCover = /poster|cover|thumb|box/i.test(title);
       const target = isCover ? covers : /background|backdrop|banner|fanart/i.test(title) ? backgrounds : (groups.find(row => row.title === title) || group(title));
-      (section.items || []).slice(0, 60).forEach((row, index) => add(target, row.title || title, row.image || row.url, local[`cachedDetails.sections.${sectionIndex}.items.${index}.image`]));
+      (section.items || []).slice(0, 60).forEach((row, index) => add(target, row.title || title, row.image || row.url, local[`cachedDetails.sections.${sectionIndex}.items.${index}.image`] || local[`imageUrl:${row.image || row.url || ""}`]));
     });
     const order = landscape ? [backgrounds, ...groups.filter(row => row !== backgrounds && row !== covers), covers] : [covers, ...groups.filter(row => row !== backgrounds && row !== covers), backgrounds];
     return [...new Set(order)].filter(row => row.images.length);
@@ -99,35 +113,49 @@
   function pinnedSrc(item, kind, prefs) {
     const wanted = String(prefs[KINDS[kind].prefix + "PinnedImage"] || "");
     if (!item || !wanted) return "";
+    if (/^data:image\//i.test(wanted)) return wanted;
     const match = flatCandidates(item, kind).find(row => row.value === wanted);
     return match?.src || "";
   }
   const browse = { cover: "", avatar: "" };
-  const pickedSrc = (item, kind, prefs) => pref(prefs, kind, "Source") === "pinned" ? pinnedSrc(item, kind, prefs) : "";
+  const browseLoading = { cover: "", avatar: "" };
+  const pickedSrc = (item, kind, prefs) => {
+    const source = pref(prefs, kind, "Source");
+    if (source === "pinned") return pinnedSrc(item, kind, prefs);
+    if (source === "selected" || source === "title") { const saved = readJson(KINDS[kind].store); if (String(saved.id) === String(item?.id)) return flatCandidates(item, kind).find(row => row.value === saved.image)?.src || ""; }
+    return "";
+  };
+  const cropStyle = (kind, prefs) => {
+    const crop = prefs[KINDS[kind].prefix + "PinnedCrop"] || {};
+    const positionX = Number.isFinite(Number(crop.positionX)) ? Number(crop.positionX) : 50;
+    const positionY = Number.isFinite(Number(crop.positionY)) ? Number(crop.positionY) : 50;
+    return `--profile-image-position-x:${positionX}%;--profile-image-position-y:${positionY}%;--profile-image-zoom:${Math.max(1, Number(crop.zoom) || 1)}`;
+  };
   function pickFor(kind, items, prefs, force = false) {
     const source = pref(prefs, kind, "Source"), mode = pref(prefs, kind, "Mode"), interval = INTERVALS[pref(prefs, kind, "Interval")] ?? 0;
     if (source === "pinned") { const id = String(prefs[KINDS[kind].prefix + "Pinned"] || ""); return items.find(item => String(item.id) === id && imageOf(item, kind)) || null; }
-    const pool = poolOf(items, kind, source);
+    const pool = poolOf(items, kind, source, prefs);
     if (!pool.length) return null;
-    const store = KINDS[kind].store, saved = readJson(store), key = `${source}|${mode}`;
+    const store = KINDS[kind].store, saved = readJson(store), scope = source === "selected" ? (prefs[KINDS[kind].prefix + "SelectedIds"] || []).map(String).sort().join(",") : source === "title" ? String(prefs[KINDS[kind].prefix + "TitleId"] || "") : "", key = `${source}|${scope}|${mode}`;
     const current = pool.find(item => String(item.id) === String(saved.id));
     const same = current && saved.key === key && !force;
     // "visit" re-picks once per app launch, not on every re-render.
     if (same && (interval === 0 ? saved.session === SESSION : Date.now() - (saved.at || 0) < interval)) return current;
     const choice = mode === "newest" ? [...pool].sort((a, b) => stampOf(b) - stampOf(a))[0] : pool[Math.floor(Math.random() * pool.length)];
-    writeJson(store, { id: String(choice.id), at: Date.now(), key, session: SESSION });
+    const candidates = flatCandidates(choice, kind), image = candidates.length ? candidates[Math.floor(Math.random() * candidates.length)] : null;
+    writeJson(store, { id: String(choice.id), image: image?.value || "", at: Date.now(), key, session: SESSION });
     return choice;
   }
   const avatarMarkup = (esc, items = [], prefs = {}) => {
     const source = pref(prefs, "avatar", "Source");
     if (source === "custom") { const src = readAvatar(); if (src.startsWith("data:image/")) return `<span class="avatar-img" role="img" aria-label="Profile photo" style="background-image:url('${esc(src)}')"></span>`; }
-    else if (source !== "none") { const item = pickFor("avatar", items, prefs); if (item) return `<span class="avatar-img" role="img" aria-label="${esc(item.title)}">${imgMarkup(item, esc, { override: pickedSrc(item, "avatar", prefs) })}</span>`; }
+    else if (source !== "none") { const item = pickFor("avatar", items, prefs); if (item) return `<span class="avatar-img" role="img" aria-label="${esc(item.title)}" style="${cropStyle("avatar", prefs)}">${imgMarkup(item, esc, { override: pickedSrc(item, "avatar", prefs) })}</span>`; }
     return `<i data-lucide="user-round" aria-hidden="true"></i>`;
   };
   const optionLists = kind => {
     const k = KINDS[kind];
     return {
-      Source: ["Images from", [k.off, ...(k.custom ? [k.custom] : []), ["pinned", "Picked below"], ["all", "All games"], ["favorites", "Favorites only"], ["playing", "Playing now"], ["completed", "Completed games"]]],
+      Source: ["Images from", [k.off, ...(k.custom ? [k.custom] : []), ["pinned", "Picked below"], ["all", "All games"], ["favorites", "Favorites only"], ["playing", "Playing now"], ["completed", "Completed games"], ["selected", "Selected games only"], ["title", "One game only"]]],
       Mode: ["Pick", [["random", "Random"], ["newest", "Most recently added"]]],
       Interval: ["Change", [["visit", "Every app launch"], ["hourly", "Every hour"], ["daily", "Every day"], ["weekly", "Every week"], ["manual", "Only when I shuffle"]]]
     };
@@ -136,30 +164,34 @@
   const pickerLimit = { cover: 18, avatar: 24 };
   function profileCoverPage(context) {
     const { items = [], prefs = {}, esc } = context;
+    isLocalImageUrlAvailable = context.isLocalImageUrlAvailable || (() => true);
     const library = kind => {
       const k = KINDS[kind], landscape = k.landscape, noun = landscape ? "background" : "photo";
-      if (pref(prefs, kind, "Source") !== "pinned") return `<section class="profile-cover-library"><p class="profile-cover-hint">Want one specific picture? Choose <strong>Picked below</strong> above, then pick a game and the cover, screenshot or background to use.</p></section>`;
+      const source = pref(prefs, kind, "Source");
+      if (!["pinned", "selected", "title"].includes(source)) return `<section class="profile-cover-library"><p class="profile-cover-hint">Choose a source above. Use <strong>Selected games only</strong> to build a shuffle pool, or <strong>One game only</strong> to shuffle pictures from one title.</p></section>`;
       const chosenId = String(prefs[k.prefix + "Pinned"] || ""), chosenImage = String(prefs[k.prefix + "PinnedImage"] || "");
       const browsing = browse[kind] ? items.find(item => String(item.id) === String(browse[kind])) : null;
       if (browsing) {
         let index = 0;
         const groups = candidatesOf(browsing, kind);
-        const body = groups.length ? groups.map(row => `<h4>${esc(row.title)} <small>${row.images.length}</small></h4><div class="profile-pick-grid ${/background|screenshot|image|still|banner/i.test(row.title) || (landscape && row.title !== "Covers & thumbnails") ? "cover" : kind}">${row.images.map(image => { const at = index++, selected = chosenId === String(browsing.id) && chosenImage === image.value; return `<button type="button" class="profile-pick-tile${selected ? " selected" : ""}" data-cover-image="${kind}" data-id="${esc(browsing.id)}" data-index="${at}" aria-label="Use ${esc(image.label)}" aria-pressed="${selected}"><img src="${esc(image.src)}" alt="" loading="lazy" decoding="async" onerror="this.closest('button').hidden=true"></button>`; }).join("")}</div>`).join("") : `<p class="profile-cover-hint">${esc(browsing.title)} has no saved pictures yet. Open it online once to download them.</p>`;
+        const body = groups.length ? groups.map(row => `<h4>${esc(row.title)} <small>${row.images.length}</small></h4><div class="profile-pick-grid ${/background|screenshot|image|still|banner/i.test(row.title) || (landscape && row.title !== "Covers & thumbnails") ? "cover" : kind}">${row.images.map(image => { const at = index++, selected = chosenId === String(browsing.id) && chosenImage === image.value; return `<button type="button" class="profile-pick-tile${selected ? " selected" : ""}" data-cover-image="${kind}" data-id="${esc(browsing.id)}" data-index="${at}" aria-label="Use ${esc(image.label)}" aria-pressed="${selected}"><img src="${esc(image.src)}" alt="" loading="lazy" decoding="async" onerror="this.closest('button').hidden=true"></button>`; }).join("")}</div>`).join("") : browseLoading[kind] === String(browsing.id) ? `<p class="profile-cover-hint" role="status">Loading saved pictures from this device…</p>` : `<p class="profile-cover-hint">No saved image copy is linked for ${esc(browsing.title)}. This picker only reads artwork already stored on this device.</p>`;
         return `<section class="profile-cover-library"><div class="profile-pick-head"><button type="button" class="profile-cover-remove" data-cover-back="${kind}"><i data-lucide="chevron-left" aria-hidden="true"></i><span>Games</span></button><strong>${esc(browsing.title)}</strong></div><p class="profile-cover-hint">Tap a ${noun} to use it.</p>${body}</section>`;
       }
-      const hasMatchingArt = item => kind === "cover"
+      const hasMatchingArt = item => hasLocalArtFolder(item) || Boolean(remoteArtOf(item, landscape)) || (kind === "cover"
         ? Boolean(landscapeOf(item) || candidatesOf(item, kind).some(group => /background|backdrop|banner|fanart|screenshot/i.test(group.title)))
-        : Boolean(artOf(item) || candidatesOf(item, kind).some(group => /cover|poster|thumbnail/i.test(group.title)));
+        : Boolean(artOf(item) || candidatesOf(item, kind).some(group => /cover|poster|thumbnail/i.test(group.title))));
       const all = items.filter(hasMatchingArt).sort((a, b) => String(a.title || "").localeCompare(String(b.title || ""), undefined, { sensitivity: "base" }));
-      if (!all.length) return `<section class="profile-cover-library"><p class="profile-cover-hint">${items.length ? `None of your games have a ${landscape ? "background" : "photo"} saved yet. Open one online to download its pictures, then come back.` : "Add a game first, then come back to pick its pictures."}</p></section>`;
+      if (!all.length) return `<section class="profile-cover-library"><p class="profile-cover-hint">${items.length ? `No saved ${landscape ? "backgrounds" : "photos"} are linked yet. This picker only reads artwork already stored on this device.` : "Add a game first, then come back to pick its pictures."}</p></section>`;
       const shown = all.slice(0, pickerLimit[kind]);
+      const selectedIds = (prefs[k.prefix + "SelectedIds"] || []).map(String), selectedTitleId = String(prefs[k.prefix + "TitleId"] || "");
+      if (source === "selected" || source === "title") return `<section class="profile-cover-library"><h3>${source === "selected" ? "Choose games for your shuffle pool" : "Choose one game to shuffle"}</h3><label class="profile-pick-search"><i data-lucide="search" aria-hidden="true"></i><input type="search" data-cover-search placeholder="Search your games" autocomplete="off" aria-label="Search your games"></label><div class="profile-title-grid">${shown.map(item => { const selected = source === "selected" ? selectedIds.includes(String(item.id)) : selectedTitleId === String(item.id); return `<button type="button" class="profile-title-tile${selected ? " selected" : ""}" data-cover-select-mode="${source}" data-cover-kind="${kind}" data-id="${esc(item.id)}" data-title="${esc(String(item.title || "").toLocaleLowerCase())}" aria-pressed="${selected}" aria-label="${source === "selected" ? selected ? "Remove" : "Add" : "Choose"} ${esc(item.title)}${source === "selected" ? " " + (selected ? "from" : "to") + " shuffle pool" : " for shuffle"}"><span class="profile-title-art">${imgMarkup(item, esc, { landscape, override: imageOf(item, kind) })}</span><span class="profile-title-name">${esc(item.title)}</span><small>${esc(item.platform || "Game")}${selected && source === "selected" ? " · Selected" : ""}</small></button>`; }).join("")}</div>${shown.length < all.length ? `<button type="button" class="profile-cover-remove profile-pick-more" data-cover-more="${kind}">Load more (${all.length - shown.length} left)</button>` : ""}</section>`;
       return `<section class="profile-cover-library"><h3>1. Pick a game</h3><label class="profile-pick-search"><i data-lucide="search" aria-hidden="true"></i><input type="search" data-cover-search placeholder="Search your games" autocomplete="off" aria-label="Search your games"></label><div class="profile-title-grid">${shown.map(item => `<button type="button" class="profile-title-tile${chosenId === String(item.id) ? " selected" : ""}" data-cover-title="${kind}" data-id="${esc(item.id)}" data-title="${esc(String(item.title || "").toLocaleLowerCase())}" aria-label="Choose pictures from ${esc(item.title)}"><span class="profile-title-art">${imgMarkup(item, esc, { landscape, override: imageOf(item, kind) })}</span><span class="profile-title-name">${esc(item.title)}</span><small>${esc(item.platform || "Game")}</small></button>`).join("")}</div>${shown.length < all.length ? `<button type="button" class="profile-cover-remove profile-pick-more" data-cover-more="${kind}">Load more (${all.length - shown.length} left)</button>` : ""}</section>`;
     };
     const section = kind => {
-      const k = KINDS[kind], source = pref(prefs, kind, "Source"), lists = optionLists(kind), count = poolOf(items, kind, source).length;
+      const k = KINDS[kind], source = pref(prefs, kind, "Source"), lists = optionLists(kind), count = poolOf(items, kind, source, prefs).length;
       const group = name => `<section class="profile-cover-setting"><h3>${lists[name][0]}</h3>${lists[name][1].map(([value, label]) => `<label class="profile-cover-option"><input type="radio" name="${k.prefix}${name}" data-pref="${k.prefix}${name}" value="${value}" ${pref(prefs, kind, name) === value ? "checked" : ""}><span>${label}</span></label>`).join("")}</section>`;
       let preview;
-      if (kind === "cover") { const cover = pickFor("cover", items, prefs); preview = `<div class="profile-cover-preview">${cover ? imgMarkup(cover, esc, { landscape: true, override: pickedSrc(cover, "cover", prefs) }) : `<span class="profile-cover-empty"></span>`}<span class="profile-cover-shade"></span><small>${cover ? esc(cover.title) : "No cover"}</small></div>`; }
+      if (kind === "cover") { const cover = pickFor("cover", items, prefs); preview = `<div class="profile-cover-preview" style="${cropStyle("cover", prefs)}">${cover ? imgMarkup(cover, esc, { landscape: true, override: pickedSrc(cover, "cover", prefs) }) : `<span class="profile-cover-empty"></span>`}<span class="profile-cover-shade"></span><small>${cover ? esc(cover.title) : "No cover"}</small></div>`; }
       else preview = `<div class="profile-avatar-editor"><span class="profile-avatar">${avatarMarkup(esc, items, prefs)}</span>${source === "custom" ? `<label class="profile-cover-shuffle"><i data-lucide="image-plus" aria-hidden="true"></i><span>Choose photo</span><input type="file" accept="image/*" data-profile-avatar-file hidden></label>${readAvatar() ? `<button type="button" class="profile-cover-remove" data-profile-avatar-remove>Remove photo</button>` : ""}` : ""}</div>`;
       const usesPool = !["none", "custom", "pinned"].includes(source);
       return `<section class="profile-cover-block"><h2>${k.title}</h2>${preview}${usesPool ? `<button type="button" class="profile-cover-shuffle" data-profile-cover-shuffle="${kind}"><i data-lucide="shuffle" aria-hidden="true"></i><span>Shuffle now</span></button><p class="profile-cover-hint">${count} ${count === 1 ? "game has" : "games have"} pictures for this choice.</p>` : ""}${group("Source")}${usesPool ? group("Mode") + group("Interval") : ""}${library(kind)}</section>`;
@@ -170,6 +202,7 @@
   // ---- Profile ----
   function profilePage(context) {
     const { items = [], esc, prefs = {}, config = {}, statusOptions = { custom: {}, hidden: {} }, dataRevision } = context;
+    isLocalImageUrlAvailable = context.isLocalImageUrlAvailable || (() => true);
     if (newestItemsRef !== items || newestItemsRevision !== dataRevision) {
       newestItemsRef = items;
       newestItemsRevision = dataRevision;
@@ -216,7 +249,7 @@
     let hiddenKeys = []; try { hiddenKeys = JSON.parse(localStorage.getItem("savepoint_profile_hidden_sections") || "[]"); } catch (_) {}
     const profileSectionMarkup = profileSections.filter(([key]) => !hiddenKeys.includes(key)).map(([, , html]) => html).join("");
     const reorderSheet = `<dialog class="profile-reorder-dialog" id="profile-reorder-dialog" aria-label="Reorder profile sections"><header><strong>Reorder profile</strong><button type="button" data-profile-reorder-close aria-label="Done reordering">Done</button></header><p>Use the arrows to change the order on your profile.</p><nav>${profileSections.map(([key, label], index) => `<div class="profile-reorder-row" data-order-key="${key}"><span class="profile-reorder-count">${index + 1}</span><strong>${label}</strong><span class="profile-reorder-arrows"><button type="button" class="profile-eye-toggle" data-section-eye aria-pressed="${hiddenKeys.includes(key)}" aria-label="${hiddenKeys.includes(key) ? "Show" : "Hide"} ${label} on profile"><i data-lucide="${hiddenKeys.includes(key) ? "eye-off" : "eye"}" aria-hidden="true"></i></button><button type="button" data-order-move="up" aria-label="Move ${label} up"${index === 0 ? " disabled" : ""}><i data-lucide="chevron-up" aria-hidden="true"></i></button><button type="button" data-order-move="down" aria-label="Move ${label} down"${index === profileSections.length - 1 ? " disabled" : ""}><i data-lucide="chevron-down" aria-hidden="true"></i></button></span></div>`).join("")}</nav></dialog>`;
-    return `<section class="profile-page"><section class="profile-hero"><div class="profile-cover">${cover ? imgMarkup(cover, esc, { landscape: true, override: pickedSrc(cover, "cover", prefs) }) : `<span class="profile-cover-empty"></span>`}<span class="profile-cover-shade"></span></div><button type="button" class="profile-overflow-trigger" aria-label="More profile options" data-open-profile-menu><i data-lucide="ellipsis" aria-hidden="true"></i></button><div class="profile-identity"><span class="profile-avatar-wrap"><span class="profile-avatar">${avatarMarkup(esc, items, prefs)}</span><a class="profile-avatar-edit" href="#profile-cover" aria-label="Edit profile photo and cover"><i data-lucide="pencil" aria-hidden="true"></i></a></span><button type="button" class="profile-add-manual" data-profile-add><i data-lucide="plus" aria-hidden="true"></i><span>Add manually</span></button></div></section><dialog class="profile-options-dialog" id="profile-options-dialog" aria-label="Profile options"><header><strong>Profile options</strong><button type="button" data-profile-menu-close aria-label="Close options">×</button></header><nav><button type="button" data-profile-reorder-open><i data-lucide="list-ordered" aria-hidden="true"></i><span>Reorder profile sections</span></button><a href="#achievements"><i data-lucide="award" aria-hidden="true"></i><span>Achievements</span></a><a href="#timeline"><i data-lucide="history" aria-hidden="true"></i><span>Timeline</span></a><a href="#settings/metadata-sources"><i data-lucide="database" aria-hidden="true"></i><span>Sources</span></a><a href="#setup"><i data-lucide="wand-sparkles" aria-hidden="true"></i><span>Quick setup</span></a><a href="#settings"><i data-lucide="settings" aria-hidden="true"></i><span>Settings</span></a><a href="#settings/app-info"><i data-lucide="circle-help" aria-hidden="true"></i><span>About</span></a></nav></dialog>${reorderSheet}<div class="profile-reorder-sections" data-profile-sections>${profileSectionMarkup}</div>${games.length ? "" : empty}</section>`;
+    return `<section class="profile-page"><section class="profile-hero"><div class="profile-cover" style="${cropStyle("cover", prefs)}">${cover ? imgMarkup(cover, esc, { landscape: true, override: pickedSrc(cover, "cover", prefs) }) : `<span class="profile-cover-empty"></span>`}<span class="profile-cover-shade"></span></div><button type="button" class="profile-overflow-trigger" aria-label="More profile options" data-open-profile-menu><i data-lucide="ellipsis" aria-hidden="true"></i></button><div class="profile-identity"><span class="profile-avatar-wrap"><span class="profile-avatar">${avatarMarkup(esc, items, prefs)}</span><a class="profile-avatar-edit" href="#profile-cover" aria-label="Edit profile photo and cover"><i data-lucide="pencil" aria-hidden="true"></i></a></span><button type="button" class="profile-add-manual" data-profile-add><i data-lucide="plus" aria-hidden="true"></i><span>Add manually</span></button></div></section><dialog class="profile-options-dialog" id="profile-options-dialog" aria-label="Profile options"><header><strong>Profile options</strong><button type="button" data-profile-menu-close aria-label="Close options">×</button></header><nav><button type="button" data-profile-reorder-open><i data-lucide="list-ordered" aria-hidden="true"></i><span>Reorder profile sections</span></button><a href="#achievements"><i data-lucide="award" aria-hidden="true"></i><span>Achievements</span></a><a href="#timeline"><i data-lucide="history" aria-hidden="true"></i><span>Timeline</span></a><a href="#settings/metadata-sources"><i data-lucide="database" aria-hidden="true"></i><span>Sources</span></a><a href="#setup"><i data-lucide="wand-sparkles" aria-hidden="true"></i><span>Quick setup</span></a><a href="#settings"><i data-lucide="settings" aria-hidden="true"></i><span>Settings</span></a><a href="#settings/app-info"><i data-lucide="circle-help" aria-hidden="true"></i><span>About</span></a></nav></dialog>${reorderSheet}<div class="profile-reorder-sections" data-profile-sections>${profileSectionMarkup}</div>${games.length ? "" : empty}</section>`;
   }
 
   // ---- Favorites: a poster grid; with none yet, every game is shown with a heart to pick favorites ----
@@ -228,7 +261,7 @@
       sortedItemsCache = [...items].sort((a, b) => String(a.title || "").localeCompare(String(b.title || ""), undefined, { sensitivity: "base" }));
     }
     const favorites = sortedItemsCache.filter(item => item.favorite);
-    const pickMode = !favorites.length;
+    const pickMode = !favorites.length || Boolean(context.favoritePickerMode);
     const query = favoritesQuery.trim().toLocaleLowerCase();
     const rows = (pickMode ? sortedItemsCache : favorites).filter(item => !query || String(item.title || "").toLocaleLowerCase().includes(query));
     const shown = rows.slice(0, favoritesShown);
@@ -240,7 +273,7 @@
       : `<div class="profile-empty"><i data-lucide="library" aria-hidden="true"></i><strong>No games yet</strong><span>Add games to your library first.</span><button type="button" data-go="discover">Explore games</button></div>`;
     const search = items.length ? `<label class="profile-collection-search favorite-search"><i data-lucide="search" aria-hidden="true"></i><input type="search" data-favorites-search value="${esc(favoritesQuery)}" placeholder="${pickMode ? "Find a game to favorite" : "Search favorites"}" autocomplete="off" aria-label="${pickMode ? "Find a game to favorite" : "Search favorites"}"></label>` : "";
     const noMatches = `<div class="profile-empty"><i data-lucide="search-x" aria-hidden="true"></i><strong>No games found</strong><span>Try a different title.</span></div>`;
-    return `<section class="profile-page profile-collection-page"><header class="profile-list-header"><button type="button" data-go="profile" aria-label="Back to profile"><i data-lucide="chevron-left" aria-hidden="true"></i></button><h2>Favorites <small>${pickMode ? "" : rows.length}</small></h2><span></span></header>${restoring ? empty : `${intro}${search}${rows.length ? `<div class="profile-collection-grid favorite-grid">${shown.map(tile).join("")}</div>${rows.length > shown.length ? `<button type="button" class="watchlist-browse" data-favorites-more>Show more · ${rows.length - shown.length} remaining</button>` : ""}` : items.length ? noMatches : empty}`}</section>`;
+    return `<section class="profile-page profile-collection-page"><header class="profile-list-header"><button type="button" data-go="profile" aria-label="Back to profile"><i data-lucide="chevron-left" aria-hidden="true"></i></button><h2>Favorites <small>${pickMode ? "" : rows.length}</small></h2><div class="profile-list-header-actions"><button type="button" class="profile-visibility-toggle${pickMode ? " is-active" : ""}" data-favorite-picker-toggle aria-label="${pickMode ? "Done choosing favorites" : "Choose more favorites"}" title="${pickMode ? "Done choosing favorites" : "Choose more favorites"}"><i data-lucide="${pickMode ? "check" : "heart-plus"}" aria-hidden="true"></i></button></div></header>${restoring ? empty : `${intro}${search}${rows.length ? `<div class="profile-collection-grid favorite-grid">${shown.map(tile).join("")}</div>${rows.length > shown.length ? `<button type="button" class="watchlist-browse" data-favorites-more>Show more · ${rows.length - shown.length} remaining</button>` : ""}` : items.length ? noMatches : empty}`}</section>`;
   }
 
   window.SplitAppPages.profile = profilePage;
@@ -249,22 +282,27 @@
   window.SplitAppPages.showMoreFavorites = () => { favoritesShown += 60; };
   window.SplitAppPages["profile-cover"] = profileCoverPage;
   window.SplitAppPages.coverCandidates = (item, kind) => flatCandidates(item, kind);
-  window.SplitAppPages.browseCover = (kind, id) => { browse[kind] = id || ""; };
+  window.SplitAppPages.browseCover = (kind, id) => { browse[kind] = id || ""; if (!id) browseLoading[kind] = ""; };
+  window.SplitAppPages.setCoverBrowseLoading = (kind, id, expected = "") => {
+    if (id) { browseLoading[kind] = String(id); return true; }
+    if (expected && browseLoading[kind] !== String(expected)) return false;
+    browseLoading[kind] = ""; return true;
+  };
   window.SplitAppPages.moreCovers = kind => { pickerLimit[kind] = (pickerLimit[kind] || 18) + 24; };
-  window.SplitAppPages.setCoverTab = tab => { browse.cover = browse.avatar = ""; coverTab = tab === "cover" ? "cover" : "avatar"; };
+  window.SplitAppPages.setCoverTab = tab => { browse.cover = browse.avatar = ""; browseLoading.cover = browseLoading.avatar = ""; coverTab = tab === "cover" ? "cover" : "avatar"; };
   window.SplitAppPages.shuffleProfileCover = (items, prefs, kind = "cover") => { pickFor(kind === "avatar" ? "avatar" : "cover", items, prefs, true); };
   // Image failure handler: try the next candidate while online; offline (or when every web address failed) use the saved IndexedDB copy.
   window.SplitAppPages.artError = img => {
     const next = (img.dataset.fallbackSrcs || "").split("\n").filter(Boolean), offline = typeof navigator !== "undefined" && navigator.onLine === false;
     const advance = () => { if (!next.length) return false; img.dataset.fallbackSrcs = next.slice(1).join("\n"); img.src = next[0]; return true; };
     const giveUp = () => { img.style.display = "none"; if (img.nextElementSibling) img.nextElementSibling.hidden = false; };
-    if (!offline && advance()) return;
+    if (!img.dataset.localOnly && !offline && advance()) return;
     if (img.dataset.artItem && !img.dataset.artRecovered && typeof window.SplitAppPages.recoverArt === "function") {
       img.dataset.artRecovered = "1";
-      Promise.resolve(window.SplitAppPages.recoverArt(img)).then(ok => { if (!ok && !advance()) giveUp(); }).catch(() => { if (!advance()) giveUp(); });
+      Promise.resolve(window.SplitAppPages.recoverArt(img)).then(ok => { if (!ok && (img.dataset.localOnly || offline || !advance())) giveUp(); }).catch(() => { if (img.dataset.localOnly || offline || !advance()) giveUp(); });
       return;
     }
-    if (!advance()) giveUp();
+    if (img.dataset.localOnly || offline || !advance()) giveUp();
   };
   window.SplitAppPages.profileArt = { artOf, artList, imgMarkup, posterButton };
 })();

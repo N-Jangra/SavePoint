@@ -1,6 +1,11 @@
 // Source-rich detail screen shared by the split apps.
 (() => {
   window.SplitAppPages = window.SplitAppPages || {};
+  window.SplitAppPages.adjacentDetailTab = (tabs, current, direction) => {
+    const rows = Array.isArray(tabs) ? tabs : [];
+    const index = rows.findIndex(tab => String(tab?.key ?? tab) === String(current));
+    return index < 0 ? null : rows[index + (Number(direction) < 0 ? -1 : 1)] ?? null;
+  };
   window.SplitAppPages.details = context => {
     const {
       detailPreview, items, detailItemId, detailReturnPage, detailData,
@@ -31,7 +36,11 @@
         return ["https:", "http:"].includes(url.protocol) ? url.href : "";
       } catch { return ""; }
     };
-    const safeImage = value => /^(?:data:image\/[a-z0-9.+-]+;base64,|blob:)/i.test(String(value || "")) ? String(value) : safeUrl(value);
+    const safeImage = value => {
+      const text = String(value || "");
+      if (/^blob:/i.test(text)) return context.isLocalImageUrlAvailable?.(text) === false ? "" : text;
+      return /^data:image\/[a-z0-9.+-]+;base64,/i.test(text) ? text : safeUrl(text);
+    };
 
     const PAGE = 10;
     const renderSection = (section, watchedIds = new Set(), canToggleEpisodes = false, item = null, sectionIndex = 0, imageButton = () => "") => {
@@ -39,7 +48,7 @@
       const body = section.kind === "videos"
         ? `<div class="detail-video-list">${items.map((entry, entryIndex) => {
             const videoUrl = safeUrl(entry.videoUrl || entry.url);
-            const poster = safeImage(item?.localImageData?.[`cachedDetails.sections.${sectionIndex}.items.${entryIndex}.image`] || entry.image);
+            const poster = safeImage(item?.localImageData?.[`cachedDetails.sections.${sectionIndex}.items.${entryIndex}.image`] || item?.localImageData?.[`imageUrl:${entry.image || ""}`] || entry.image);
             if (!videoUrl) return "";
             const mime = /\.m3u8(\?|$)/i.test(videoUrl) || entry.videoType === "application/vnd.apple.mpegurl" ? "application/vnd.apple.mpegurl" : entry.videoType === "video/webm" || /\.webm(\?|$)/i.test(videoUrl) ? "video/webm" : "video/mp4";
             const openUrl = safeUrl(entry.url) || videoUrl;
@@ -49,7 +58,7 @@
         : section.kind === "carousel"
         ? `<div class="detail-carousel">${items.map((entry, entryIndex) => {
             const href = safeUrl(entry.url);
-            const image = safeImage(item?.localImageData?.[`cachedDetails.sections.${sectionIndex}.items.${entryIndex}.image`] || entry.image);
+            const image = safeImage(item?.localImageData?.[`cachedDetails.sections.${sectionIndex}.items.${entryIndex}.image`] || item?.localImageData?.[`imageUrl:${entry.image || ""}`] || entry.image);
             const inner = `<span class="detail-carousel-art">${image ? `<img data-deferred-image data-lazy-src="${esc(image)}" alt="" loading="lazy" decoding="async" fetchpriority="low" onerror="this.hidden=true;this.nextElementSibling.hidden=false">` : ""}<i data-lucide="image" aria-hidden="true"${image ? " hidden" : ""}></i></span><strong>${esc(entry.title || "Untitled")}</strong>${entry.meta ? `<small>${esc(detailValue(entry.meta))}</small>` : ""}`;
             const rawgSlug = /^https?:\/\/rawg\.io\/games\/([^/?#]+)/i.exec(entry.url || "")?.[1];
             const relatedId = entry.providerId || (item?.metadataSource === "rawg" || entry.source === "rawg" ? rawgSlug : "");
@@ -58,12 +67,12 @@
           }).join("")}</div>`
         : section.kind === "gallery"
         ? `<div class="detail-gallery">${items.map((entry, entryIndex) => {
-            const image = safeImage(item?.localImageData?.[`cachedDetails.sections.${sectionIndex}.items.${entryIndex}.image`] || entry.image || entry.url);
+            const image = safeImage(item?.localImageData?.[`cachedDetails.sections.${sectionIndex}.items.${entryIndex}.image`] || item?.localImageData?.[`imageUrl:${entry.image || entry.url || ""}`] || entry.image || entry.url);
             return image ? imageButton(image, entry.title || "Screenshot", `<span class="detail-gallery-art"><img data-deferred-image data-lazy-src="${esc(image)}" alt="${esc(entry.title || "Source image")}" loading="lazy" decoding="async" fetchpriority="low" onerror="this.hidden=true;this.nextElementSibling.hidden=false;this.closest('.detail-gallery-image')?.removeAttribute('data-detail-image-src');this.closest('.detail-gallery-image')?.setAttribute('aria-disabled','true')"><i data-lucide="image" aria-hidden="true" hidden></i></span><span>${esc(entry.title || "")}</span>`, "detail-gallery-image") : "";
           }).join("")}</div>`
         : `<div class="detail-source-list">${items.map((entry, entryIndex) => {
             const href = safeUrl(entry.url);
-            const image = safeImage(item?.localImageData?.[`cachedDetails.sections.${sectionIndex}.items.${entryIndex}.image`] || entry.image);
+            const image = safeImage(item?.localImageData?.[`cachedDetails.sections.${sectionIndex}.items.${entryIndex}.image`] || item?.localImageData?.[`imageUrl:${entry.image || ""}`] || entry.image);
             const title = esc(entry.title || "Untitled");
             const episodeId = String(entry.id ?? entry.title ?? "");
             const watched = watchedIds.has(episodeId);
@@ -94,8 +103,8 @@
         : (titleMatches.length === 1 ? titleMatches[0] : null)) : null;
       const source = window.SplitAppMetadata.providers.find(row => row.key === (item.metadataSource || item.source));
       const loaded = detailData || {};
-      const image = safeImage(item.customCover || item.localImageData?.["cachedDetails.portraitImage"] || loaded.portraitImage || item.cachedDetails?.portraitImage || item.localThumbnailData || item.localImageData?.["image"] || item.localImageData?.["cachedDetails.image"] || loaded.image || item.image);
-      const landscape = safeImage(item.localImageData?.["cachedDetails.landscapeImage"] || item.localImageData?.["cachedDetails.backgroundImage"] || loaded.landscapeImage || loaded.backgroundImage);
+      const image = safeImage(item.customCover || item.localImageData?.["cachedDetails.portraitImage"] || item.localImageData?.[`imageUrl:${item.image || loaded.portraitImage || loaded.image || ""}`] || loaded.portraitImage || item.cachedDetails?.portraitImage || item.localThumbnailData || item.localImageData?.["image"] || item.localImageData?.["cachedDetails.image"] || loaded.image || item.image);
+      const landscape = safeImage(item.localImageData?.["cachedDetails.landscapeImage"] || item.localImageData?.["cachedDetails.backgroundImage"] || item.localImageData?.[`imageUrl:${item.backdrop || loaded.landscapeImage || loaded.backgroundImage || ""}`] || loaded.landscapeImage || loaded.backgroundImage);
       const summary = loaded.description || item.description || item.summary || "No description is available for this entry yet.";
       const sourceUrl = safeUrl(loaded.url || item.url || item.providerUrl);
       const goal = Math.max(0, Number(loaded.goal) || 0, Number(item.goal) || 0, Number(item.completionTargetHours) || 0);

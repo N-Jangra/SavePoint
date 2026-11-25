@@ -698,6 +698,7 @@ body:is([data-page="profile"],[data-page="series"],[data-page="movies"],[data-pa
 .profile-page { display: grid; gap: 21px; width: calc(100% + var(--gutter,16px) * 2); margin: 0 calc(var(--gutter,16px) * -1); padding: 0 0 calc(24px + env(safe-area-inset-bottom)); overflow: visible; background: var(--d-bg); color: var(--d-t1); font-family: var(--d-font); }
 .profile-hero { position: relative; z-index: 20; height: calc(244px + env(safe-area-inset-top)); overflow: visible; background: linear-gradient(140deg,#262635,#11131c 58%,#08090c); }
 .profile-cover { position: absolute; inset: 0; overflow: hidden; }
+.profile-cover img { object-position:var(--profile-image-position-x,50%) var(--profile-image-position-y,50%); transform:scale(var(--profile-image-zoom,1)); transform-origin:var(--profile-image-position-x,50%) var(--profile-image-position-y,50%); }
 .profile-cover > img { width: 100%; height: 100%; object-fit: cover; object-position: center 35%; filter: brightness(.58); }
 .profile-cover-shade { position: absolute; inset: 0; background: linear-gradient(180deg,rgba(0,0,0,.12),rgba(0,0,0,.22) 40%,rgba(0,0,0,.86)); }
 .profile-cover-empty { position: absolute; inset: 0; background: radial-gradient(ellipse at 70% 30%,color-mix(in srgb,var(--d-gold) 18%,transparent),transparent 42%),linear-gradient(140deg,#222431,#0a0a0d 72%); }
@@ -1187,6 +1188,7 @@ body[data-page="statistics"] .stats-subpage-intro p { margin-top: 2px; }
 body:not([data-page="add"]) .bottom-bar { position: fixed; bottom: 0; }
 body:not([data-page="add"]) .app-shell { padding-bottom: calc(76px + env(safe-area-inset-bottom)); min-height: 0; }
 body:not([data-page="add"]) #page-content { padding-bottom: 0; min-height: 0; }
+body[data-page="profile-cover"] #page-content { padding-bottom: calc(132px + env(safe-area-inset-bottom)); }
 body:not([data-page="add"]) .stats-page,
 body:not([data-page="add"]) .timeline-page,
 body:not([data-page="add"]) .settings-page,
@@ -1671,7 +1673,7 @@ body[data-page="discover"] .topbar .discover-top-search .discover-search-submit 
 .profile-edit-trigger svg { width: 18px; height: 18px; }
 .profile-cover-page { padding: 0 16px calc(96px + env(safe-area-inset-bottom)); }
 .profile-cover-preview { position: relative; height: 170px; overflow: hidden; border: 1px solid var(--d-line2); border-radius: 18px; background: var(--d-surface); }
-.profile-cover-preview img { width: 100%; height: 100%; object-fit: cover; }
+.profile-cover-preview img { width: 100%; height: 100%; object-fit: cover; object-position:var(--profile-image-position-x,50%) var(--profile-image-position-y,50%); transform:scale(var(--profile-image-zoom,1)); transform-origin:var(--profile-image-position-x,50%) var(--profile-image-position-y,50%); }
 .profile-cover-preview small { position: absolute; left: 14px; bottom: 10px; z-index: 2; color: #fff; font-weight: 700; text-shadow: 0 1px 6px #000; }
 .profile-cover-note { margin: 10px 2px; color: var(--d-t2); font-size: 12.5px; }
 .profile-cover-shuffle { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 0; border-radius: 14px; background: var(--d-gold); color: var(--d-gold-fg); font-weight: 700; }
@@ -1697,7 +1699,7 @@ body[data-page="discover"] .topbar .discover-top-search .discover-search-submit 
 
 /* Edit profile: tidy layout, chip options, round avatar */
 body .profile-avatar { overflow: hidden; aspect-ratio: 1 / 1; min-width: 72px; min-height: 72px; flex: 0 0 72px; }
-body .profile-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center top; }
+body .profile-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: var(--profile-image-position-x,50%) var(--profile-image-position-y,50%); transform: scale(var(--profile-image-zoom,1)); transform-origin: var(--profile-image-position-x,50%) var(--profile-image-position-y,50%); }
 .profile-cover-page .profile-avatar-editor { flex-direction: column; justify-content: center; gap: 14px; padding: 18px 12px; border: 1px solid var(--d-line); border-radius: 18px; background: var(--d-surface); }
 .profile-cover-page .profile-avatar-editor .profile-avatar { width: 112px; height: 112px; min-width: 112px; min-height: 112px; flex: 0 0 112px; }
 .profile-cover-page .profile-avatar-editor .profile-avatar svg { width: 64px; height: 64px; }
@@ -1713,6 +1715,10 @@ body .profile-avatar img { display: block; width: 100%; height: 100%; object-fit
 .profile-cover-page .profile-cover-option input { position: absolute; opacity: 0; pointer-events: none; }
 .profile-cover-page .profile-cover-option:has(input:checked) { background: var(--d-gold); border-color: var(--d-gold); color: var(--d-gold-fg); }
 .profile-cover-page .profile-cover-option:has(input:focus-visible) { outline: 2px solid var(--d-gold); outline-offset: 2px; }
+.profile-cover-page .profile-cover-setting { gap: 8px; }
+.profile-cover-page .profile-cover-option { flex: 1 1 calc(50% - 8px); min-width: 0; min-height: 44px; justify-content: flex-start; padding: 8px 12px; border-radius: 14px; line-height: 1.25; }
+.profile-cover-page .profile-cover-block { max-width: 760px; margin-inline: auto; }
+.profile-cover-page .profile-cover-preview, .profile-cover-page .profile-avatar-editor { box-shadow: 0 12px 28px #0003; }
 
 /* Avatar: background-image circle can't distort */
 body .profile-avatar { position: relative; border-radius: 50%; }

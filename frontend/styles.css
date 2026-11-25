@@ -746,11 +746,15 @@ body[data-page="sync"] .topbar { display:none; }
 .select-mode .item-card.is-selected { outline:2px solid var(--accent,#6355f5); outline-offset:-2px; }
 .select-mode .item-card.is-selected::after { background:var(--accent,#6355f5); border-color:var(--accent,#6355f5); content:"✓"; color:#fff; font-size:14px; font-weight:800; line-height:18px; text-align:center; }
 .icon-button.is-active { background:var(--accent,#6355f5); color:#fff; }
-.select-bar { box-sizing:border-box; overflow:hidden; gap:6px !important; position:fixed; left:10px; right:10px; bottom:calc(84px + env(safe-area-inset-bottom)); z-index:60; display:flex; align-items:center; gap:8px; padding:10px 12px; border-radius:18px; background:var(--surface,#fff); border:1px solid var(--line,#e5e7ef); box-shadow:0 10px 30px rgba(20,24,40,.22); }
-.select-bar .select-count { flex:1 1 auto; min-width:0; white-space:nowrap; font-weight:700; font-size:.82rem; }
-.select-bar button { flex:none; width:auto !important; min-height:0 !important; padding:7px 11px !important; border:1px solid var(--line,#e5e7ef); border-radius:12px; background:var(--surface-2,#f2f3f9); color:inherit; font:inherit; font-size:.82rem !important; font-weight:600; line-height:1.2; }
+.select-bar { box-sizing:border-box; overflow-x:auto; position:fixed; left:10px; right:10px; top:calc(8px + env(safe-area-inset-top)); z-index:60; display:flex; align-items:center; gap:8px; max-width:720px; margin:0 auto; padding:8px 10px; border-radius:18px; background:var(--surface,#fff); border:1px solid var(--line,#e5e7ef); box-shadow:0 10px 30px rgba(20,24,40,.22); }
+.select-bar .select-count { flex:1 0 auto; min-width:38px; white-space:nowrap; font-weight:700; font-size:.82rem; }
+.select-bar button { flex:none; display:flex; align-items:center; justify-content:center; gap:6px; width:auto !important; min-width:42px; min-height:40px !important; padding:6px 10px !important; border:1px solid var(--line,#e5e7ef); border-radius:12px; background:var(--surface-2,#f2f3f9); color:inherit; font:inherit; font-size:.82rem !important; font-weight:600; line-height:1.2; }
+.select-bar button svg { width:18px; height:18px; }
 .select-bar button.danger { color:#e5484d; }
 .select-bar button:disabled { opacity:.4; }
+.library-grid .library-select-card { display:block; min-width:0; padding:0; border:0; background:transparent; box-shadow:none; }
+.library-select-card > .profile-poster, .library-select-card > .library-row { width:100%; }
+.select-mode .library-select-card.is-selected { background:transparent !important; }
 .detail-tools { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
 .detail-tool-chip { padding:6px 12px; border:1px solid var(--line,#e5e7ef); border-radius:999px; background:var(--surface-2,#f2f3f9); color:var(--accent,#6355f5); font:inherit; font-size:.82rem; font-weight:700; }
 .fix-match-body, .cover-picker-body { padding:4px 16px 20px; display:grid; gap:12px; max-height:70vh; overflow:auto; }
@@ -800,8 +804,8 @@ body[data-page="sync"] .topbar { display:none; }
 .select-mode .item-card { border-radius:var(--card-radius,18px); }
 .select-mode .item-card.is-selected { outline:2px solid var(--accent,#6355f5); outline-offset:-2px; border-radius:var(--card-radius,18px); background:color-mix(in srgb,var(--accent,#6355f5) 8%,var(--surface,#fff)); }
 .select-mode .item-card::after { top:50%; left:auto; right:62px; transform:translateY(-50%); }
-.select-bar { bottom:calc(92px + env(safe-area-inset-bottom)); max-width:720px; margin:0 auto; }
-.select-mode #page-content { padding-bottom:150px; }
+.select-bar { bottom:auto; }
+.select-mode #page-content { padding-top:68px; }
 .select-mode .item-card::after { top:6px !important; left:6px !important; right:auto !important; transform:none !important; width:20px; height:20px; box-shadow:0 1px 4px rgba(0,0,0,.35); }
 .select-mode .item-card.is-selected { outline:none !important; box-shadow:inset 0 0 0 2px var(--accent,#6355f5) !important; }
 .select-mode .item-card.is-selected::after { font-size:12px; line-height:16px; }
@@ -837,3 +841,9 @@ body[data-page="sync"] .topbar { display:none; }
 .log-dates label { flex:none; }
 .log-dates input[type=date] { height:46px; border-radius:16px; padding:0 14px; font-size:.92rem; background:var(--surface); }
 .log-dates .button { grid-column:1 / -1; width:100% !important; min-height:40px !important; border:1px solid var(--line); border-radius:14px; background:var(--surface); color:var(--accent,#6355f5); font-size:.85rem; font-weight:700; }
+
+/* Back navigation links should look and behave like buttons, not underlined text. */
+a.detail-back,
+a.detail-back:visited,
+a.detail-back:hover,
+a.detail-back:focus-visible { text-decoration: none !important; }

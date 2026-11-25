@@ -4,6 +4,28 @@ SavePoint is a local-first game library and playtime tracker for web and Android
 
 > SavePoint is built with HTML, CSS, and vanilla JavaScript. The Android app packages the same `frontend/` app using Capacitor.
 
+The optional Android ARM64 Rust core provides a bounded cache for serialized detail records. IndexedDB remains the durable database and browser fallback. See [storage architecture](docs/storage.md) and [Rust core build instructions](rust-data-core/README.md).
+
+## Android screenshots
+
+Captured from the original Android app (`com.cuemark.savepoint`). Device status and gesture bars are cropped from the images.
+
+| Home | Explore / Discover |
+|---|---|
+| ![SavePoint Home](example/home.png) | ![SavePoint Discover](example/discover.png) |
+
+| Profile | All games library |
+|---|---|
+| ![SavePoint Profile](example/profile.png) | ![SavePoint All games](example/library.png) |
+
+| Timeline | Statistics (Profile → Stats) |
+|---|---|
+| ![SavePoint Timeline](example/timeline.png) | ![SavePoint Statistics](example/statistics.png) |
+
+| Quick setup |
+|---|
+| ![SavePoint Quick setup](example/quick-setup.png) |
+
 ## Features
 
 | Area | What you can do |
@@ -104,9 +126,9 @@ cd android
 ./gradlew assembleDebug
 ```
 
-The debug APK is generated at `android/app/build/outputs/apk/debug/app-debug.apk`. For a signed release, run `python3 compile_apk.py` (add `--version 0.2.0` to set the version, or `--debug` for a debug APK); it writes `dist/savepoint-<version>-release.apk` and signs it when `android/keystore.properties` exists. More details: [requirements and build instructions](docs/requirements.md).
+The debug APK is generated at `android/app/build/outputs/apk/debug/app-debug.apk`. For a signed release, run `python3 compile_apk.py` (add `--version 0.2.2` to set the version, or `--debug` for a debug APK); it writes `dist/savepoint-<version>-release.apk` and signs it when `android/keystore.properties` exists. More details: [requirements and build instructions](docs/requirements.md).
 
-The current 0.2.0 release APK is available at `android/app/build/outputs/apk/release/app-release.apk` after the signed Gradle release build.
+The current 0.2.2 review APK is available at `dist/savepoint-0.2.2-release.apk` (also generated at `android/app/build/outputs/apk/release/app-release.apk` by the signed Gradle release build).
 
 ## Repository layout
 
@@ -150,7 +172,7 @@ SavePoint/
 | Property | Value |
 |---|---|
 | Package | `savepoint` |
-| Version | `0.2.0` |
+| Version | `0.2.2` |
 | Capacitor / Android application ID | `com.cuemark.savepoint` |
 | Capacitor web directory | `frontend/` |
 | Browser state key | `splitapp_savepoint_v1` |

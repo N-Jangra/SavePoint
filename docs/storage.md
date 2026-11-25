@@ -1,5 +1,17 @@
 # SavePoint storage
 
+## Native detail cache
+
+On ARM64 Android, the optional Rust data core keeps a small FIFO cache of serialized detail records used after the WebView releases them from memory. Cache hits do not update eviction order; IndexedDB remains durable and authoritative. Each entry is tied to a detail revision, so stale data becomes a miss. JavaScript continues to own network fetches, IndexedDB transactions, and recovery. Browser builds, unsupported ABIs, cache misses, and native errors use the IndexedDB path. Image Blobs do not cross JNI. The cache follows Library memory mode (Automatic up to 8 MiB, Low 3 MiB, Minimum 1 MiB, Off 0), with 4 MiB per-record and 16 MiB total hard caps. Source and build commands are in [rust-data-core](../rust-data-core/README.md).
+
+## Cover backfill
+
+Detail image collection keeps the provider cover URL as its source even when a title currently displays a local object URL. That lets a cache miss be persisted to IndexedDB on the next online cache pass instead of accidentally discarding the remote source.
+
+## Artwork source matching
+
+Detail artwork stays in the IndexedDB `images` store and is linked by image source signature. For TVmaze, detail hydration also checks the known `original_untouched`, `medium_portrait`, and `medium_landscape` variants of the same upload path. This lets an already saved cover satisfy a detail URL that requests another size while preserving exact matching for other hosts.
+
 ## Portable storage and durability
 
 IndexedDB is WebView origin storage, not a file in `/sdcard/Android/data`. On Android it is stored inside the app's private WebView profile, under `app_webview/Default/IndexedDB/https_localhost_0.indexeddb.leveldb` (plus a sibling `.blob` directory for large values). For the installed debug test package, ADB can inspect it with `adb shell run-as com.cuemark.savepoint.test ls app_webview/Default/IndexedDB`; production uses `com.cuemark.savepoint` instead of the `.test` suffix. It is a LevelDB database, not one portable SQLite/JSON file, and the app should access it through IndexedDB. Startup makes a best-effort request for Chromium persistent-storage status; the tested Android WebView returned `false` from `navigator.storage.persisted()`, so this request does not guarantee protection from storage pressure. In addition to the internal Keystore-backed records, Android now keeps an encrypted per-title recovery mirror under `/sdcard/Android/data/<package>/files/CueMark/SavePoint/` (`records/*.enc`, `meta.enc`, and any legacy `state.enc`). The first full startup backfills every library record from IndexedDB in small background batches; later title changes/deletions update individual files atomically. If IndexedDB and the internal record store are empty, the app can recover titles and metadata from this mirror. Inspect the test mirror with `adb shell ls -la /sdcard/Android/data/com.cuemark.savepoint.test/files/CueMark/SavePoint`. App-specific storage survives cache clearing, but Android removes it when app data is cleared or the app is uninstalled. The selected Storage Access Framework folder is the portable database/artwork mirror; artwork blobs remain in IndexedDB and/or that selected folder. Export a `.json.gz` backup or a password-protected `.sqx` transfer file for device migration/recovery. `.sqx` uses PBKDF2-SHA-256 (310,000 iterations) to derive an AES-256-GCM key and encrypts independently authenticated chunks; do not lose the password.

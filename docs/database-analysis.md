@@ -1,5 +1,9 @@
 # SavePoint database analysis
 
+## Browser, Android and image storage (0.2.1)
+
+SavePoint's browser library uses one IndexedDB record per game, a separate details store, and IndexedDB Blob stores for thumbnails and detail images. The browser `localStorage` value is a compatibility/startup mirror, while small preferences, view state and recovery markers also use their own localStorage keys. On Android, scoped app data is also written to the encrypted native store and the optional folder database is synchronized in batches/streaming form; artwork can be saved in the selected folder. LocalStorage is not the application's image chunk store, and the UI should keep large data and image Blobs out of its synchronous storage path.
+
 ## Data model
 
 The app uses a document-style JSON model rather than SQL tables. One state object contains an ordered `items` array, an ordered `history` array, and a `preferences` object. A game entry is the aggregate used by the UI: its identity, tracking state, source metadata, and optional provider fields live together. Activity history is a separate append-at-front log and keeps a snapshot of the item's ID and title so delete events remain readable.

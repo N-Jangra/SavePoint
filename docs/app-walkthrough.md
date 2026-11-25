@@ -30,7 +30,7 @@ The bottom bar can be configured for visible destinations, ordering, alignment, 
 - **Artwork pipeline:** list posters (Games, Library, Profile) are fetched through a small queue (6 at a time, 4 on Android, newest rows first, one request per picture), shrunk to a thumbnail, kept in memory for the session and saved to IndexedDB. Scrolling back reuses the cached copy instead of refetching.
 - **Recently deleted (`#settings/trash`):** deleted games stay 30 days as cards with their image, days left, Restore and Delete forever.
 - **Statuses (`#settings/status-manager`):** add your own status options, rename or remove them, and hide built-in ones (Backlog and Completed always stay). Custom statuses appear in pickers and filters and get a Profile shelf linking to `#library?status=<name>`.
-- **Achievements (`#achievements`):** level card plus category rows; **View all** (`#achievements/g-<category>`) shows every badge with locked ones greyed out, each badge has its own page (`#achievements/a-<id>`) with goal, rarity, XP, unlock date and a **Share badge image** button, and `#achievements/levels` lists levels with military-style insignia (only the next two levels show XP to go; later ones show a lock).
+- **Achievements (`#achievements`):** level card plus category rows; **View all** (`#achievements/g-<category>`) shows every badge in a three-column grid on phones and wider screens, with locked ones greyed out. Each badge has its own page (`#achievements/a-<id>`) with goal, rarity, XP, unlock date and a **Share badge image** button, and `#achievements/levels` lists levels with military-style insignia (only the next two levels show XP to go; later ones show a lock).
 
 ## Opening animation
 

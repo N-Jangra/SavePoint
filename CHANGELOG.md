@@ -1,6 +1,45 @@
 # Changelog
 
+All notable changes are recorded here. The project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
+
+## [0.2.1] — 2026-11-21
+
+### Fixed
+
+- Keep deferred library and profile artwork on saved local copies while offline; failed local lookups now show the placeholder instead of assigning a remote URL.
+- Extend selected-folder artwork repair to copy existing IndexedDB artwork into title folders, relink existing artwork-only folders, and rebuild indexes without fetching images online.
+- Include locally selected profile avatar and cover images in portable backups and restore them from backup files.
+- Ensure artwork found only in IndexedDB or the selected game folder is embedded in `.sqx` transfers for offline restore.
+- Restrict the Change cover picker to art already saved in IndexedDB or the selected database folder. It no longer displays remote-only images or tells users to open a game online to populate the picker.
+- Plan per-title restore patches through bounded Rust batches; existing game values are kept and only empty fields are filled from the transfer.
+- Preserve MIME suffixes on mirrored local artwork and refresh `.nomedia` during selected-folder sync.
+- Sanitize device-local paths and stale blob URLs through the bounded Rust transfer bridge during backup export and restore while preserving portable attachments.
+- Keep the canonical remote cover candidate available when a local object URL is attached to a game, so missing images can still be backfilled to local storage when connected.
+- Detail artwork lookup reuses cached TVmaze image-size variants when the saved title URL points to another size of the same asset.
+- Android now checks saved-folder artwork after an IndexedDB cache miss and before a remote URL, including when the device reports online without usable internet.
+- Favorite setup now opens consistently from the empty state; favorite controls remain available from Favorites and title cards.
+- Added multi-select actions in the library to delete titles or move several games to another category in one pass.
+- Moving a completed or in-progress game to Backlog clears its progress and last-progress timestamp.
+- Expanded profile editing with explicit random-from-selected, random-from-this-title, newest, and schedule choices; profile photo and cover selections persist across restarts.
+- Detail sections now support horizontal touch swipes, including overview, media, ratings, cast, and achievements.
+- Achievement badge artwork has an offline local fallback; artwork URLs use revocable object URLs without leaving stale broken images behind.
+- Discover shelves are cached for a day and restored immediately; returning from a detail page preserves the search query and result list.
+- Artwork cache entries are aged when saved, trimmed oldest-added-first, repaired during migration, and gallery images stay in a separate persistent store.
+- Achievement sharing uses an Android image transport with a browser/download fallback; back links no longer show underlines.
+- Change Cover lists local library artwork before online results and keeps local folder copies available offline.
+- Achievement badge grids use three columns on phones and wider screens.
+- IndexedDB artwork reads are read-only; bounded caches trim oldest-added entries first without writing usage metadata on hits.
+- Rust detail-cache hits no longer change eviction order; the disposable native cache uses FIFO while IndexedDB remains authoritative, including in browser builds.
+
+### Changed
+
+- Added the optional ARM64 Rust detail cache as a bounded, revision-checked FIFO read-through layer. IndexedDB remains durable and is used when the native cache is absent or misses.
+- Configure the native cache budget from the existing library memory setting and preserve a browser/unsupported-ABI fallback.
+- The library's multi-select toolbar is fixed at the top and keeps Status, Favorite, Recycle, Select all, and Done actions in a compact row.
+- Profile edit choices use compact phone-friendly two-column controls with room above the bottom navigation.
+
 ## [0.2.0] — 2026-11-18
+
 
 ### Added
 

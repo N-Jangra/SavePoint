@@ -10,6 +10,7 @@ import android.webkit.WebView;
 
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.WebViewListener;
+import com.cuemark.shared.RustDataCorePlugin;
 
 import androidx.lifecycle.Lifecycle;
 
@@ -31,6 +32,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ProviderConsentPlugin.class);
         registerPlugin(ScrollbarControlPlugin.class);
         registerPlugin(SyncNotificationPlugin.class);
+        registerPlugin(RustDataCorePlugin.class);
         super.onCreate(savedInstanceState);
         // A task removed from Recents starts at Games. A system-restored task
         // retains its saved route and scroll state after ordinary backgrounding.
