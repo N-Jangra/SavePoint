@@ -28,3 +28,18 @@ test("a hydrated local cover does not hide the canonical remote cover from persi
   const poster = collectAllImageCandidates(item).find(candidate => candidate.paths.some(path => path.join(".") === "image"));
   assert.equal(poster.source, item.image);
 });
+
+test("the benchmark enumerates the same saved-image keys used by detail-art reads", () => {
+  const start = source.indexOf("  const imageHash = value =>");
+  const end = source.indexOf("  const imageObjectUrls =", start);
+  const helpers = new Function("collectImageCandidates", `${source.slice(start, end)}\nreturn { artworkCacheEntries };`)(() => [{
+    source: "https://store.example/game-cover.jpg", paths: [["image"], ["cachedDetails", "portraitImage"]]
+  }]);
+  const item = { id: "game-2" };
+  const entries = helpers.artworkCacheEntries(item);
+  assert.equal(entries.length, 2);
+  assert.notEqual(entries[0].key, entries[1].key);
+  assert.deepEqual(entries.map(entry => entry.path), [["image"], ["cachedDetails", "portraitImage"]]);
+  assert.equal(entries[0].signature, entries[0].cacheSignature);
+  assert.equal(entries[0].source, "https://store.example/game-cover.jpg");
+});

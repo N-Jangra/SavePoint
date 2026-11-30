@@ -54,6 +54,16 @@ test("detail image loader can read image-only folders without index references",
   assert.match(load, /imageUrl:\$\{candidate\.source\}/);
 });
 
+test("folder hydration limits per-game index reads to rows missing artwork references", () => {
+  const listing = backend.slice(backend.indexOf("async function listFolderTreeItems("), backend.indexOf("// Listing the games folder"));
+  assert.match(listing, /onlyIds = null/);
+  assert.match(listing, /wantedIds\.has\(String\(folder\.name\)\)/);
+  const hydration = backend.slice(backend.indexOf("async function hydrateFolderData("), backend.indexOf("function queueFolderDatabaseWrite("));
+  assert.match(hydration, /collectImageCandidates\(item\)\.length/);
+  assert.match(hydration, /item\.localImageFiles\.length/);
+  assert.match(hydration, /onlyIds: needsArtworkRefs\.map\(item => itemDirectoryName\(item\)\)/);
+});
+
 test("the selected-folder image repair action copies only local artwork and rescans titles", () => {
   const repair = backend.slice(backend.indexOf("async function repairFolderArtwork("), backend.indexOf("function artworkSignatureKey("));
   assert.match(repair, /syncFolderTree\(payload, uri, \{ onProgress, localOnlyArtwork: true, preserveUnlisted: true \}\)/);
