@@ -2,6 +2,34 @@
 
 All notable changes are recorded here. The project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.2.2] — 2026-12-01
+
+### Added
+
+- Device benchmark page with Configure, Results and Cache mode tabs: choose operation groups, pages and cache paths, run them on the device, and compare JavaScript + IndexedDB, Rust cache and Rust + JavaScript timings with a suggested mode.
+- Direct binary WebMessage route for bulk Rust detail-cache reads and writes, with batch put/get/remove calls in the native core, a Capacitor JSON fallback, and an optional gzip comparison.
+- Device settings group with the Detail cache mode picker and a link to the benchmark; each option has its own icon.
+- Library multi-select now supports tap-and-hold on a game; selected posters are blurred with a large centred tick, and the action bar sits at the bottom in place of the Filters pill.
+- Opening animation style page keeps Reset and Save at the end of the page instead of floating over the style cards.
+- New tests for item lookup and save performance, scoped saves, benchmark writes and metadata-sync recovery; a device benchmark seed script.
+
+### Changed
+
+- Achievement targets were lowered across 33 badge families (for example completed games 150 → 75, library size 400 → 200, total hours 5000 → 1500) so they are reachable for typical libraries; descriptions that named the old numbers were reworded.
+- Pull to refresh is now an icon-only indicator with no text or progress line.
+- Settings index lists Device after Storage.
+- Details page progress bar uses a solid accent fill instead of a gradient.
+- Library selection bar: the Select all button was removed and the remaining actions have larger tap targets; the delete action uses a bin icon.
+- Details page Trailers show only the videos with a play overlay, without the card box, heading or caption.
+- Toasts sit above the floating Filters pill or filter bar so they no longer overlap.
+- Removed the Timeline page, its route, menu links and code from the app; the Statistics activity panel no longer links to it.
+- Settings, Statistics and Achievements top bars are full-width and sticky like the other settings pages.
+
+### Fixed
+
+- Benchmark and selection controls no longer clip padding because of a global last-child padding reset.
+- Pull-to-refresh and benchmark header no longer stay inset from the screen edges.
+
 ## [0.2.1] — 2026-11-21
 
 ### Fixed
@@ -33,6 +61,7 @@ All notable changes are recorded here. The project follows [Keep a Changelog](ht
 
 ### Changed
 
+- Version metadata is 0.2.1 (Android versionCode 201).
 - Added the optional ARM64 Rust detail cache as a bounded, revision-checked FIFO read-through layer. IndexedDB remains durable and is used when the native cache is absent or misses.
 - Configure the native cache budget from the existing library memory setting and preserve a browser/unsupported-ABI fallback.
 - The library's multi-select toolbar is fixed at the top and keeps Status, Favorite, Recycle, Select all, and Done actions in a compact row.

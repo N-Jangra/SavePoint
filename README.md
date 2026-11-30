@@ -18,9 +18,9 @@ Captured from the original Android app (`com.cuemark.savepoint`). Device status 
 |---|---|
 | ![SavePoint Profile](example/profile.png) | ![SavePoint All games](example/library.png) |
 
-| Timeline | Statistics (Profile → Stats) |
-|---|---|
-| ![SavePoint Timeline](example/timeline.png) | ![SavePoint Statistics](example/statistics.png) |
+| Statistics (Profile → Stats) |
+|---|
+| ![SavePoint Statistics](example/statistics.png) |
 
 | Quick setup |
 |---|
@@ -36,7 +36,7 @@ Captured from the original Android app (`com.cuemark.savepoint`). Device status 
 | Discover | Browse suggestions and search a single catalog or enabled sources together; add games directly to the library. |
 | Mix fetch | Experimental combined search that merges matching metadata from enabled sources into one saved game. A per-game source index keeps every matched source, so syncs never shrink a Mix game. |
 | Library tools | Multi-select on Home, undo toasts, drag-to-merge, Fix match, Change cover, import duplicate detection, per-game icon Retry/Ignore, match review, and a Sync page with Start, Pause/Resume, and Clear sync controls. Unfinished sync jobs reopen paused after an app restart. |
-| Timeline and statistics | Review status changes by day on the Timeline, and explore a Statistics overview with Play time (split by status: time spent, time saved on dropped games, time left on playing and on-hold games, and money per status), Library breakdown, Activity and Ratings sub-pages (grouped ratings and quick rate). |
+| Statistics | Explore a Statistics overview with Play time (split by status: time spent, time saved on dropped games, time left on playing and on-hold games, and money per status), Library breakdown, Activity and Ratings sub-pages (grouped ratings and quick rate). |
 | Sharing | Share a Home group as themed images (choose games per page and how many pages) or as a PDF list; every share can be saved to Downloads or sent through Android's share sheet. |
 | Profile collections | Open All Games, Completed, Favorites, On Hold, or Dropped games, in that order. Favorites has its own page; other collection filters do not include a favorites-only option. Empty status collections offer an Add games card. |
 | Profile and insights | See player level and recent badges on Profile. |
@@ -75,9 +75,8 @@ When Mix fetch has a HowLongToBeat match, its portrait cover is preferred for th
 |---|---|---|
 | Home / Collection | `#dashboard` | Search and manage saved games. |
 | Discover | `#discover` | Browse suggestions and search providers. |
-| Explore | `#explore` | Open source catalogs, Mix fetch, Timeline, and Statistics. |
+| Explore | `#explore` | Open source catalogs, Mix fetch, and Statistics. |
 | Mix fetch | `#mix` | Search enabled providers together. |
-| Timeline | `#timeline` | Review game status-change activity. |
 | Statistics | `#statistics` | Collection overview and statistics subpages. |
 | Settings | `#settings` | Configure app behavior, sources, and storage. |
 | Add game | `#add` | Create or edit a library entry. |
@@ -94,7 +93,7 @@ The core state has three parts:
 | Part | Contents |
 |---|---|
 | `items` | Game identity, status, playtime, goals, rating, source identifiers, cached details and image references. |
-| `history` | Activity records used by the Timeline and recent-activity views. |
+| `history` | Activity records used by Statistics and recent-activity views. |
 | `preferences` | Appearance, navigation, tracking, metadata source settings, credentials, and backup options. |
 
 Import accepts `.json` backups (history is restored for added games, blank fields of existing games are filled in) and `.txt`/`.csv` names lists; it does not restore preferences. Manual exports can leave out ratings; written reviews and notes are excluded. Browser exports read saved artwork through the same IndexedDB-backed pipeline as Android and stream JSON to the browser's Save File picker when available, with a download fallback. Save backups before moving or resetting app data. See [storage documentation](docs/storage.md) and [data schema](docs/db-schema.md).

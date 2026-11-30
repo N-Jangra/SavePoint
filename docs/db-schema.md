@@ -39,7 +39,7 @@ The add/edit flow writes these core fields. Additional source fields are retaine
 
 ## Activity history
 
-Each activity record has `{ "itemId", "title", "action", "status", "at" }`. The timeline joins `itemId` (or the title) to a saved game to show its cover. `at` is a Unix epoch timestamp in milliseconds. The app prepends records for add, update, progress changes, discovery add, and delete. Deletion history retains the item ID/title even after the corresponding item is gone.
+Each activity record has `{ "itemId", "title", "action", "status", "at" }`. Activity views join `itemId` (or the title) to a saved game to show its cover. `at` is a Unix epoch timestamp in milliseconds. The app prepends records for add, update, progress changes, discovery add, and delete. Deletion history retains the item ID/title even after the corresponding item is gone.
 
 ## Preferences
 
