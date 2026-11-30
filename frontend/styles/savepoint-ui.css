@@ -193,6 +193,10 @@ body .profile-reorder-dialog nav { width:100%; max-width:680px; margin-inline:au
 .library-search { margin: 4px 12px 10px; }
 .library-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; column-gap: 8px; row-gap: 10px; padding: 0 10px 12px; }
 .library-grid .profile-poster-wrap { width:100%; min-width:0; flex:0 1 auto; }
+.library-grid .library-select-card { min-width:0; }
+.library-grid .library-select-card > .profile-poster-wrap { width:100%; }
+.library-grid.is-list .library-select-card { height:74px; }
+.library-grid.is-list .library-select-card > .library-row { height:100%; }
 .library-grid .profile-poster { display:block; width:100%; min-width:0; aspect-ratio:2/3; overflow:hidden; border:1px solid var(--d-line2); border-radius:1px; background:var(--d-surface); }
 .library-grid .profile-poster > img { width:100%; height:100%; object-fit:cover; }
 .library-grid .demo-poster-progress { right:0; bottom:0; left:0; height:4px; background:rgba(0,0,0,.72); }
@@ -352,6 +356,7 @@ body .demo-title-page .detail-tab-panel[data-detail-panel="overview"] > .detail-
 body .demo-title-page .detail-tab-panel[data-detail-panel="overview"] > .detail-tags-section .detail-tag-list span { display: inline-flex; align-items: center; min-height: 34px; margin: 0; padding: 7px 11px; border: 1px solid var(--d-line2); border-radius: 999px; background: var(--d-elev); color: var(--d-gold); font: 700 11px var(--d-font); }
 /* Profile crop editor: use the actual responsive profile hero proportions. */
 .profile-crop-dialog { width:min(94vw,560px); max-width:none; max-height:min(90dvh,760px); padding:18px; border:1px solid var(--d-line2); border-radius:24px; background:var(--d-surface); color:var(--d-t1); }
+@media(max-height:760px) { .profile-crop-dialog[open] { bottom:max(80px,env(safe-area-inset-bottom,0px)); max-height:calc(100dvh - 96px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)); } }
 .profile-crop-dialog::backdrop { background:rgba(0,0,0,.68); backdrop-filter:blur(3px); }
 .profile-crop-hint { margin:4px 0 14px; color:var(--d-t2); font-size:.83rem; line-height:1.45; }
 .profile-crop-viewport { position:relative; width:100%; aspect-ratio:var(--profile-crop-aspect,1); overflow:hidden; border-radius:16px; background:#101117; touch-action:none; }
@@ -841,7 +846,7 @@ html body .profile-reorder-arrows button:disabled { opacity:.28; }
 .ach-row { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(104px,28%); gap:10px; overflow-x:auto; padding:2px 3px 8px; scroll-snap-type:x proximity; scrollbar-width:none; }
 .ach-row::-webkit-scrollbar { display:none; }
 .ach-row > .ach-badge { scroll-snap-align:start; }
-.ach-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(104px,1fr)); gap:14px 10px; }
+.ach-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px 10px; }
 .ach-group-intro { display:grid; gap:2px; padding:0 3px; }
 .ach-group-intro p { margin:0; color:var(--d-t2,var(--muted,#7a7a8c)); font-size:.82rem; line-height:1.4; }
 .ach-group-intro small { color:var(--accent,var(--d-gold)); font-size:.72rem; font-weight:800; }
@@ -868,7 +873,7 @@ html body .profile-reorder-arrows button:disabled { opacity:.28; }
 .ach-stats > div { display:grid; gap:2px; padding:12px 6px; border-radius:16px; background:color-mix(in srgb,var(--d-t2,#888) 12%,transparent); }
 .ach-stats strong { font-size:.82rem; overflow-wrap:anywhere; }
 .ach-stats small { color:var(--d-t2,var(--muted,#7a7a8c)); font-size:.66rem; }
-@media(min-width:620px) { .ach-row { grid-auto-columns:minmax(112px,16%); } .ach-grid { grid-template-columns:repeat(auto-fill,minmax(120px,1fr)); } }
+@media(min-width:620px) { .ach-row { grid-auto-columns:minmax(112px,16%); } }
 
 /* badge image placeholders */
 .ach-art-wrap { position:relative; display:block; width:min(100%,88px); aspect-ratio:1; margin:0 auto 5px; }
@@ -964,7 +969,7 @@ html body .profile-reorder-arrows button:disabled { opacity:.28; }
 .watchlist-card.is-poster-view, .watchlist-card.is-poster-view .watchlist-thumb { border-radius:1px; }
 
 /* Game-based profile photo: an <img> (so it can fall back to the saved offline copy) instead of a CSS background */
-.profile-avatar .avatar-img img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:center top; border-radius:50%; }
+.profile-avatar .avatar-img img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:var(--profile-image-position-x,50%) var(--profile-image-position-y,50%); transform:scale(var(--profile-image-zoom,1)); transform-origin:var(--profile-image-position-x,50%) var(--profile-image-position-y,50%); border-radius:50%; }
 .profile-avatar .avatar-img .profile-art-placeholder { position:absolute; inset:0; }
 
 /* Games page "Large" view: two big poster tiles per row, like the Library Large view */

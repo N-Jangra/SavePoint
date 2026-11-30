@@ -29,6 +29,7 @@ android/app/src/main/assets/capacitor.plugins.json
 *.swp
 *.tmp
 test/
+rust-data-core/target/
 
 # Release signing (never commit)
 android/keystore.properties

@@ -5,7 +5,11 @@
   const collator = new Intl.Collator(undefined, { sensitivity: "base" });
   const virtualSources = new Map();
   const lowerTitles = new WeakMap();
-  const lowerTitle = item => { let value = lowerTitles.get(item); if (value === undefined) { value = String(item.title || "").toLocaleLowerCase(); lowerTitles.set(item, value); } return value; };
+  const lowerTitle = item => {
+    const source = String(item.title || ""), cached = lowerTitles.get(item);
+    if (cached?.source === source) return cached.value;
+    const value = source.toLocaleLowerCase(); lowerTitles.set(item, { source, value }); return value;
+  };
   let lastRows = [];
   const SORTS = [["alpha", "Alphabetical"], ["recent", "Recently added"], ["played", "Most played"], ["rating", "Top rated"], ["updated", "Recently updated"]];
   const VIEWS = [["grid", "Posters", "layout-grid"], ["large", "Large", "square"], ["list", "List", "list"]];
@@ -40,19 +44,26 @@
     sortCache = { items, revision, key: sort, rows: [...items].sort(sorters[sort] || sorters.alpha) };
     return sortCache.rows;
   }
-  const platformsOf = item => [...new Set(String(item.platform || "").split(/[,/|]/).map(value => value.trim()).filter(Boolean))];
+  const platformCache = new WeakMap();
+  const platformsOf = item => {
+    const source = String(item?.platform || ""), cached = platformCache.get(item);
+    if (cached?.source === source) return cached.values;
+    const values = [...new Set(source.split(/[,/|]/).map(value => value.trim()).filter(Boolean))];
+    platformCache.set(item, { source, values }); return values;
+  };
   const tagsCache = new WeakMap();
   const tagsOf = item => {
     if (!item || typeof item !== "object") return [];
-    let tags = tagsCache.get(item);
-    if (tags) return tags;
+    const details = item.cachedDetails || {}, facts = item.facts || {};
+    const sources = [item.tags, item.categories, item.genres, item.genre, details, facts];
+    const cached = tagsCache.get(item);
+    if (cached && sources.every((source, index) => source === cached.sources[index])) return cached.values;
     const asNames = value => (Array.isArray(value) ? value : typeof value === "string" ? value.split(/[,;|]/) : [])
       .map(tag => typeof tag === "string" ? tag : tag?.name || tag?.label || "")
       .map(tag => String(tag).trim()).filter(Boolean);
-    const details = item.cachedDetails || {}, facts = item.facts || {};
-    tags = [...new Set([...asNames(item.tags), ...asNames(item.categories), ...asNames(item.genres), ...asNames(item.genre), ...asNames(details.tags), ...asNames(facts.tags)])];
-    tagsCache.set(item, tags);
-    return tags;
+    const values = [...new Set([...asNames(item.tags), ...asNames(item.categories), ...asNames(item.genres), ...asNames(item.genre), ...asNames(details.tags), ...asNames(facts.tags)])];
+    tagsCache.set(item, { sources, values });
+    return values;
   };
   const tagKey = value => String(value || "").trim().toLocaleLowerCase();
   function filterRows(context) {
@@ -72,9 +83,9 @@
     const { imgMarkup, posterButton } = window.SplitAppPages.profileArt;
     const goal = goalOf(item), hours = hoursOf(item), done = String(item.status).toLowerCase() === "completed";
     const percent = done ? 100 : goal ? Math.min(100, Math.round(hours / goal * 100)) : 0;
-    if (view !== "list") return posterButton(item, esc);
+    if (view !== "list") return `<div class="item-card library-select-card" data-item="${esc(item.id)}">${posterButton(item, esc)}</div>`;
     const meta = [item.platform, item.status].filter(Boolean).join(" · ");
-    return `<button type="button" class="library-row" data-open-details data-action="details" data-id="${esc(item.id)}" aria-label="Open ${esc(item.title)}"><span class="library-row-art">${imgMarkup(item, esc)}</span><span class="library-row-copy"><strong>${esc(item.title)}${item.favorite ? ' <i class="library-row-heart" aria-label="Favorite">♥</i>' : ""}</strong><small>${esc(meta)}</small><span class="library-row-bar" data-status="${esc(String(item.status || "").toLowerCase().replace(/\s+/g, "-"))}"><i style="width:${percent}%"></i></span></span><span class="library-row-hours">${goal ? `${Math.round(hours * 10) / 10}/${Math.round(goal * 10) / 10} h` : `${Math.round(hours * 10) / 10} h`}</span></button>`;
+    return `<div class="item-card library-select-card" data-item="${esc(item.id)}"><button type="button" class="library-row" data-open-details data-action="details" data-id="${esc(item.id)}" aria-label="Open ${esc(item.title)}"><span class="library-row-art">${imgMarkup(item, esc)}</span><span class="library-row-copy"><strong>${esc(item.title)}${item.favorite ? ' <i class="library-row-heart" aria-label="Favorite">♥</i>' : ""}</strong><small>${esc(meta)}</small><span class="library-row-bar" data-status="${esc(String(item.status || "").toLowerCase().replace(/\s+/g, "-"))}"><i style="width:${percent}%"></i></span></span><span class="library-row-hours">${goal ? `${Math.round(hours * 10) / 10}/${Math.round(goal * 10) / 10} h` : `${Math.round(hours * 10) / 10} h`}</span></button></div>`;
   }
   window.SplitAppPages.library = context => {
     const { items = [], esc, libraryStatusGroups = false } = context;
@@ -121,7 +132,7 @@
     const groupingToggle = statusFilter === "all"
       ? `<button type="button" class="profile-visibility-toggle${libraryStatusGroups ? " is-active" : ""}" data-library-groups aria-label="${libraryStatusGroups ? "Show all games in one grid" : "Group games by status"}" aria-pressed="${libraryStatusGroups}"><i data-lucide="eye" aria-hidden="true"></i></button>`
       : "";
-    return `<section class="profile-page profile-list-page library-page"><header class="profile-list-header"><button type="button" data-go="profile" aria-label="Back to profile"><i data-lucide="chevron-left" aria-hidden="true"></i></button><h2>${esc(libraryTitle)}</h2><div class="profile-list-header-actions">${groupingToggle}<button type="button" class="profile-visibility-toggle" data-library-view data-view="${view}" aria-label="${viewDef[1]} view. Tap to change layout"><i data-lucide="${viewDef[2]}" aria-hidden="true"></i></button><button type="button" class="profile-visibility-toggle" data-library-share aria-label="Share this list"${rows.length ? "" : " disabled"}><i data-lucide="share-2" aria-hidden="true"></i></button></div></header><label class="profile-collection-search library-search"><i data-lucide="search" aria-hidden="true"></i><input type="search" data-library-search value="${esc(state.query || "")}" placeholder="Search ${libraryTitle.toLowerCase()}" autocomplete="off" aria-label="Search ${libraryTitle.toLowerCase()}"></label>${content}${filterControl}${dialog}</section>`;
+    return `<section class="profile-page profile-list-page library-page"><header class="profile-list-header"><button type="button" data-go="profile" aria-label="Back to profile"><i data-lucide="chevron-left" aria-hidden="true"></i></button><h2>${esc(libraryTitle)}</h2><div class="profile-list-header-actions">${groupingToggle}<button type="button" class="profile-visibility-toggle" data-library-select-toggle aria-label="${context.selectMode ? "Done selecting games" : "Select games"}" title="${context.selectMode ? "Done selecting games" : "Select games"}"><i data-lucide="${context.selectMode ? "x" : "check-square"}" aria-hidden="true"></i></button><button type="button" class="profile-visibility-toggle" data-library-view data-view="${view}" aria-label="${viewDef[1]} view. Tap to change layout"><i data-lucide="${viewDef[2]}" aria-hidden="true"></i></button><button type="button" class="profile-visibility-toggle" data-library-share aria-label="Share this list"${rows.length ? "" : " disabled"}><i data-lucide="share-2" aria-hidden="true"></i></button></div></header><label class="profile-collection-search library-search"><i data-lucide="search" aria-hidden="true"></i><input type="search" data-library-search value="${esc(state.query || "")}" placeholder="Search ${libraryTitle.toLowerCase()}" autocomplete="off" aria-label="Search ${libraryTitle.toLowerCase()}"></label>${content}${filterControl}${dialog}</section>`;
   };
   window.SplitAppPages.virtualGrid = id => { const source = virtualSources.get(id); return source ? { count: source.count, tile: source.tile } : null; };
   window.SplitAppPages.libraryRows = () => lastRows;

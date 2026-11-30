@@ -1,6 +1,6 @@
 # SavePoint data schema
 
-SavePoint stores its canonical library in IndexedDB database `savepoint_library` (schema version 5). The `items` store contains one row per game, `meta` stores history and preferences, `details` keeps full provider details separate from list rows, `thumbs` holds the bounded cover cache, and `images` holds saved detail artwork. Saves update only changed games through a data worker when available. The `localStorage` key `splitapp_savepoint_v1` is a small startup/compatibility mirror, not the canonical full library:
+SavePoint stores its canonical library in IndexedDB database `savepoint_library` (schema version 6). The `items` store contains one row per game, `meta` stores history and preferences, `details` keeps full provider details separate from list rows, `thumbs` holds the bounded cover cache, and `images` holds saved detail artwork with a `sig` index for source-URL recovery. TVmaze artwork lookups recognize `original_untouched` and `medium_*` sizes as variants of the same asset. Saves update only changed games through a data worker when available. The `localStorage` key `splitapp_savepoint_v1` is a small startup/compatibility mirror, not the canonical full library:
 
 ```json
 {
@@ -39,7 +39,7 @@ The add/edit flow writes these core fields. Additional source fields are retaine
 
 ## Activity history
 
-Each activity record has `{ "itemId", "title", "action", "status", "at" }`. The timeline joins `itemId` (or the title) to a saved game to show its cover. `at` is a Unix epoch timestamp in milliseconds. The app prepends records for add, update, progress changes, discovery add, and delete. Deletion history retains the item ID/title even after the corresponding item is gone.
+Each activity record has `{ "itemId", "title", "action", "status", "at" }`. Activity views join `itemId` (or the title) to a saved game to show its cover. `at` is a Unix epoch timestamp in milliseconds. The app prepends records for add, update, progress changes, discovery add, and delete. Deletion history retains the item ID/title even after the corresponding item is gone.
 
 ## Preferences
 

@@ -2,11 +2,18 @@
 // so a save touches only changed games instead of rewriting one huge JSON blob
 // into localStorage (5 MB cap, synchronous, blocks the UI thread).
 (root => {
-  const DB_NAME = "savepoint_library", VERSION = 5;
+  const DB_NAME = "savepoint_library", VERSION = 6;
   let dbPromise = null;
   // Keep compact signatures instead of a second full JSON copy of every game.
   // With 10k records the old cache duplicated the complete library in JS heap.
-  const known = new Map(); // id -> compact content fingerprint
+  const known = new Map(); // id -> game-row fingerprint (provider details are tracked by identity below)
+  const knownDetails = new Map(); // id -> last persisted cachedDetails object reference
+  let knownMetaSignature = null;
+  const withoutDetails = item => {
+    if (!item || typeof item !== "object") return item;
+    const { cachedDetails, ...row } = item;
+    return row;
+  };
   function signature(value) {
     const json = JSON.stringify(value);
     let first = 0x811c9dc5, second = 0x9e3779b9;
@@ -68,8 +75,9 @@
         }
         // Full detail artwork has a separate, persistent cache. The bounded
         // `thumbs` store is also used by list cards and shares, so gallery and
-        // still images must not be evicted by its thumbnail LRU.
-        if (!db.objectStoreNames.contains("images")) db.createObjectStore("images", { keyPath: "key" });
+        // still images must not be evicted by its bounded thumbnail cache.
+        const images = db.objectStoreNames.contains("images") ? request.transaction.objectStore("images") : db.createObjectStore("images", { keyPath: "key" });
+        if (!images.indexNames.contains("sig")) images.createIndex("sig", "sig", { unique: false });
       };
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
@@ -81,69 +89,118 @@
   const result = request => new Promise((resolve, reject) => { request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
 
   // Returns { items, history, preferences, empty } or throws when IndexedDB is unusable.
-  async function loadAll({ withDetails = true } = {}) {
+  async function loadAll({ withDetails = true, detailBatchSize = 48 } = {}) {
     const db = await open();
     const stores = withDetails ? ["items", "meta", "details"] : ["items", "meta"];
     const tx = db.transaction(stores, "readonly");
     const reads = [result(tx.objectStore("items").getAll()), result(tx.objectStore("meta").get("state"))];
-    if (withDetails) reads.push(result(tx.objectStore("details").getAll()));
-    const [items, meta, detailRows = []] = await Promise.all(reads);
-    if (withDetails && detailRows.length) {
-      const byId = new Map(detailRows.map(row => [String(row.id), row.value]));
-      items.forEach(item => { const value = byId.get(String(item.id)); if (value) item.cachedDetails = value; });
+    const [items, meta] = await Promise.all(reads);
+    // Attach detail payloads in bounded batches. getAll() held the complete
+    // library and every multi-megabyte detail section in memory at once during
+    // startup, competing with the first WebView paint on device.
+    if (withDetails && items.length) {
+      const batchSize = Math.max(8, Math.min(128, Number(detailBatchSize) || 48));
+      for (let offset = 0; offset < items.length; offset += batchSize) {
+        const batch = items.slice(offset, offset + batchSize);
+        const detailTx = db.transaction("details", "readonly"), detailStore = detailTx.objectStore("details");
+        // Issue direct key lookups together. Scanning the entire details store
+        // once per batch made startup scale as batches × stored detail rows.
+        // A bounded set of indexed reads keeps memory predictable without
+        // repeatedly walking large galleries and episode guides.
+        const rows = await Promise.all(batch.map(item =>
+          result(detailStore.get(String(item.id))).catch(() => null)
+        ));
+        rows.forEach((row, index) => { if (row?.value) batch[index].cachedDetails = row.value; });
+        if (offset + batchSize < items.length) await new Promise(resolve => setTimeout(resolve, 0));
+      }
     }
-    known.clear();
-    items.forEach(item => known.set(String(item.id), signature(item)));
+    known.clear(); knownDetails.clear();
+    items.forEach(item => {
+      const id = String(item.id);
+      known.set(id, signature(withoutDetails(item)));
+      if (Object.prototype.hasOwnProperty.call(item, "cachedDetails")) knownDetails.set(id, item.cachedDetails);
+    });
+    knownMetaSignature = signature({ history: meta?.history || [], preferences: meta?.preferences || {} });
     return { items, history: meta?.history || [], preferences: meta?.preferences || {}, empty: !items.length && !meta };
   }
 
   // Writes only games whose content changed and deletes games that are gone.
-  async function save({ items, history, preferences }) {
-    const db = await open();
-    const tx = db.transaction(["items", "meta", "details"], "readwrite");
-    const store = tx.objectStore("items");
-    const detailStore = tx.objectStore("details");
+  async function save({ items, history, preferences, detailsChangedIds }) {
+    const explicitDetails = Array.isArray(detailsChangedIds) ? new Set(detailsChangedIds.map(String)) : null;
     const next = new Map();
+    const writes = [];
     for (const item of items) {
       if (item?.id == null) continue;
-      const id = String(item.id), snapshot = signature(item);
+      const id = String(item.id), snapshot = signature(withoutDetails(item));
       next.set(id, snapshot);
-      if (known.get(id) !== snapshot) {
+      const metadataChanged = known.get(id) !== snapshot;
+      const hasDetails = Object.prototype.hasOwnProperty.call(item, "cachedDetails");
+      const detailsChanged = hasDetails && (explicitDetails ? explicitDetails.has(id) : (!knownDetails.has(id) || knownDetails.get(id) !== item.cachedDetails));
+      if (metadataChanged || detailsChanged) {
         const { cachedDetails, ...compact } = item;
-        store.put({ ...compact, id });
-        if (cachedDetails && typeof cachedDetails === "object") detailStore.put({ id, value: cachedDetails });
+        writes.push({ id, compact, cachedDetails, metadataChanged, detailsChanged });
       }
     }
-    for (const id of known.keys()) if (!next.has(id)) { store.delete(id); detailStore.delete(id); }
-    tx.objectStore("meta").put({ key: "state", history, preferences });
-    await done(tx);
-    known.clear(); next.forEach((snapshot, id) => known.set(id, snapshot));
-  }
-
-  // Touches only the given games (plus the small meta record). No scan of the library.
-  async function saveSome({ changed = [], removedIds = [], history, preferences }) {
+    const removed = [...known.keys()].filter(id => !next.has(id));
+    const metaSnapshot = signature({ history, preferences });
+    if (!writes.length && !removed.length && metaSnapshot === knownMetaSignature) return;
     const db = await open();
     const tx = db.transaction(["items", "meta", "details"], "readwrite");
-    const store = tx.objectStore("items");
-    const detailStore = tx.objectStore("details");
-    const writes = [];
-    for (const item of changed) {
-      if (item?.id == null) continue;
-      const id = String(item.id), snapshot = signature(item);
-      if (known.get(id) === snapshot) continue;
-      const { cachedDetails, ...compact } = item;
-      store.put({ ...compact, id });
-      if (Object.prototype.hasOwnProperty.call(item, "cachedDetails")) {
+    const store = tx.objectStore("items"), detailStore = tx.objectStore("details");
+    writes.forEach(({ id, compact, cachedDetails, metadataChanged, detailsChanged }) => {
+      if (metadataChanged) store.put({ ...compact, id });
+      if (detailsChanged) {
         if (cachedDetails && typeof cachedDetails === "object") detailStore.put({ id, value: cachedDetails });
         else detailStore.delete(id);
       }
-      writes.push([id, snapshot]);
-    }
-    for (const id of removedIds) { store.delete(String(id)); detailStore.delete(String(id)); }
-    tx.objectStore("meta").put({ key: "state", history, preferences });
+    });
+    removed.forEach(id => { store.delete(id); detailStore.delete(id); });
+    if (metaSnapshot !== knownMetaSignature) tx.objectStore("meta").put({ key: "state", history, preferences });
     await done(tx);
-    writes.forEach(([id, snapshot]) => known.set(id, snapshot));
-    removedIds.forEach(id => known.delete(String(id)));
+    known.clear(); next.forEach((snapshot, id) => known.set(id, snapshot));
+    for (const id of knownDetails.keys()) if (!next.has(id)) knownDetails.delete(id);
+    items.forEach(item => {
+      if (item?.id != null && Object.prototype.hasOwnProperty.call(item, "cachedDetails")) knownDetails.set(String(item.id), item.cachedDetails);
+    });
+    knownMetaSignature = metaSnapshot;
+  }
+
+  // Touches only the given games (plus the small meta record). No scan of the library.
+  async function saveSome({ changed = [], removedIds = [], detailsChangedIds, history, preferences }) {
+    const writes = [];
+    const explicitDetails = Array.isArray(detailsChangedIds) ? new Set(detailsChangedIds.map(String)) : null;
+    for (const item of changed) {
+      if (item?.id == null) continue;
+      const id = String(item.id), snapshot = signature(withoutDetails(item));
+      const metadataChanged = known.get(id) !== snapshot;
+      const hasDetails = Object.prototype.hasOwnProperty.call(item, "cachedDetails");
+      const detailsChanged = hasDetails && (explicitDetails ? explicitDetails.has(id) : (!knownDetails.has(id) || knownDetails.get(id) !== item.cachedDetails));
+      if (!metadataChanged && !detailsChanged) continue;
+      const { cachedDetails, ...compact } = item;
+      writes.push({ id, snapshot, hasDetails, details: item.cachedDetails, compact, metadataChanged, detailsChanged });
+    }
+    const removed = [...new Set(removedIds.map(String))];
+    const metaSnapshot = signature({ history, preferences });
+    if (!writes.length && !removed.length && metaSnapshot === knownMetaSignature) return;
+    const db = await open();
+    const tx = db.transaction(["items", "meta", "details"], "readwrite");
+    const store = tx.objectStore("items"), detailStore = tx.objectStore("details");
+    writes.forEach(({ id, compact, cachedDetails, details, metadataChanged, detailsChanged }) => {
+      if (metadataChanged) store.put({ ...compact, id });
+      if (detailsChanged) {
+        if (details && typeof details === "object") detailStore.put({ id, value: details });
+        else detailStore.delete(id);
+      }
+    });
+    removed.forEach(id => { store.delete(id); detailStore.delete(id); });
+    if (metaSnapshot !== knownMetaSignature) tx.objectStore("meta").put({ key: "state", history, preferences });
+    await done(tx);
+    writes.forEach(({ id, snapshot, hasDetails, details }) => {
+      known.set(id, snapshot);
+      if (hasDetails) knownDetails.set(id, details);
+    });
+    removed.forEach(id => { known.delete(id); knownDetails.delete(id); });
+    knownMetaSignature = metaSnapshot;
   }
 
   // Thumbnail cache. entries: [[key, sig]] -> returns [[key, blob]] for entries whose stored signature still matches.
@@ -160,9 +217,10 @@
     const db = await open();
     const tx = db.transaction("thumbs", "readwrite");
     const store = tx.objectStore("thumbs");
+    const finished = done(tx);
     const at = Date.now();
     entries.forEach(([key, sig, blob]) => store.put({ key, sig, blob, at }));
-    await done(tx);
+    await finished;
   }
   // Which artwork is already cached ([[key, sig]]), so background fill only touches what is missing.
   async function listThumbKeys() {
@@ -211,11 +269,24 @@
     rows.forEach((row, index) => { if (row?.blob && row.sig === entries[index][1]) hits.push([row.key, row.blob]); });
     return hits;
   }
+  async function getImagesBySignature(signatures = []) {
+    const keys = [...new Set(signatures.filter(value => typeof value === "string" && value))];
+    if (!keys.length) return [];
+    const db = await open(), store = db.transaction("images", "readonly").objectStore("images");
+    const groups = await Promise.all(keys.map(signature => result(store.index("sig").getAll(signature))));
+    const hits = [];
+    groups.forEach((rows, index) => {
+      const row = rows.filter(value => value?.blob).sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0))[0];
+      if (!row) return;
+      hits.push([keys[index], row.blob]);
+    });
+    return hits;
+  }
   async function putImages(entries) {
     if (!entries.length) return;
-    const db = await open(), tx = db.transaction("images", "readwrite"), store = tx.objectStore("images");
-    entries.forEach(([key, sig, blob]) => store.put({ key, sig, blob }));
-    await done(tx);
+    const db = await open(), tx = db.transaction("images", "readwrite"), store = tx.objectStore("images"), at = Date.now(), finished = done(tx);
+    entries.forEach(([key, sig, blob]) => store.put({ key, sig, blob, at }));
+    await finished;
   }
   async function clearImages() {
     const db = await open(), tx = db.transaction("images", "readwrite");
@@ -226,8 +297,33 @@
     const db = await open(), row = await result(db.transaction("details", "readonly").objectStore("details").get(String(id)));
     return row?.value || null;
   }
+  async function getDetailsBatch(ids = []) {
+    const keys = ids.map(id => String(id));
+    if (!keys.length) return [];
+    const db = await open(), tx = db.transaction("details", "readonly"), store = tx.objectStore("details");
+    // Issue all requested keys together in one transaction without scanning
+    // unrelated full detail records from the store.
+    const rows = await Promise.all(keys.map(key => result(store.get(key)).catch(() => null)));
+    return rows.map(row => row?.value || null);
+  }
+  async function putDetailsBatch(entries = []) {
+    if (!entries.length) return 0;
+    const db = await open(), tx = db.transaction("details", "readwrite"), store = tx.objectStore("details");
+    const finished = done(tx);
+    entries.forEach(row => { if (row?.id != null && row.value && typeof row.value === "object") store.put({ id: String(row.id), value: row.value }); });
+    await finished;
+    return entries.length;
+  }
+  async function removeDetailsBatch(ids = []) {
+    if (!ids.length) return 0;
+    const db = await open(), tx = db.transaction("details", "readwrite"), store = tx.objectStore("details");
+    const finished = done(tx);
+    ids.forEach(id => store.delete(String(id)));
+    await finished;
+    return ids.length;
+  }
 
-  const core = Object.freeze({ open, loadAll, save, saveSome, getThumbs, putThumbs, listThumbKeys, trimThumbs, clearThumbs, getImages, putImages, clearImages, getDetails });
+  const core = Object.freeze({ open, loadAll, save, saveSome, getThumbs, putThumbs, listThumbKeys, trimThumbs, clearThumbs, getImages, getImagesBySignature, putImages, clearImages, getDetails, getDetailsBatch, putDetailsBatch, removeDetailsBatch });
   root.SplitAppIDBCore = core;
   if (typeof window === "undefined") return; // inside the data worker: expose the core only
 
@@ -284,9 +380,13 @@
     trimThumbs: max => call("trimThumbs", max),
     clearThumbs: () => call("clearThumbs"),
     getImages: entries => call("getImages", entries),
+    getImagesBySignature: signatures => call("getImagesBySignature", signatures),
     putImages: entries => call("putImages", entries),
     clearImages: () => call("clearImages"),
     getDetails: id => call("getDetails", id),
+    getDetailsBatch: ids => call("getDetailsBatch", ids),
+    putDetailsBatch: entries => call("putDetailsBatch", entries),
+    removeDetailsBatch: ids => call("removeDetailsBatch", ids),
     // Merge several sources' details off the main thread (used by background sync).
     merge: (entries, title, item) => {
       const target = ensureWorker();

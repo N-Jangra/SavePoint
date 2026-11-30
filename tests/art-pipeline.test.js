@@ -54,4 +54,5 @@ test("the library page wires its artwork through the pipeline and the saved thum
   assert.match(app, /queueArtworkLoad\(image\)/);
   assert.match(app, /cachedThumbUrls\(\[\[key, sig\]\]\)/);
   assert.match(app, /putThumbs\(\[\[key, sig, blob\]\]\)/);
+  assert.match(app, /nativeAndroid && \(item\.thumbnailPath \|\| item\.localImageFiles\?\.length\)[\s\S]*?recoverArt\?\.\(image\)/);
 });

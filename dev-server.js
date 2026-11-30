@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const ROOT = path.join(__dirname, "frontend");
+const WORKSPACE_FRONTEND_PREFIX = "/z/SavePoint/frontend/";
 const START_PORT = Number(process.env.PORT) || 3000;
 let currentPort = START_PORT;
 
@@ -17,6 +18,8 @@ const MIME_TYPES = {
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
   ".webp": "image/webp",
+  ".mp4": "video/mp4",
+  ".webm": "video/webm",
   ".ico": "image/x-icon",
   ".txt": "text/plain; charset=utf-8"
 };
@@ -53,7 +56,8 @@ function sendJson(res, statusCode, payload) {
 
 function safeJoin(base, target) {
   const resolved = path.resolve(base, `.${target}`);
-  return resolved.startsWith(base) ? resolved : null;
+  const relative = path.relative(path.resolve(base), resolved);
+  return relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative) ? null : resolved;
 }
 
 const ALLOWED_SOURCE_HOSTS = new Set(['store.steampowered.com', 'howlongtobeat.com', 'www.freetogame.com', 'api.rawg.io', 'api.igdb.com']);
@@ -112,7 +116,11 @@ const server = http.createServer(async (req, res) => {
 
   let pathname = url.pathname;
   if (pathname === "/") pathname = "/index.html";
-  
+  // Match the workspace URL used when opening ScreenMark beside SavePoint.
+  // Relative asset and worker URLs then resolve under this same prefix.
+  if (pathname.startsWith(WORKSPACE_FRONTEND_PREFIX)) {
+    pathname = `/${pathname.slice(WORKSPACE_FRONTEND_PREFIX.length)}`;
+  }
 
   const filePath = safeJoin(ROOT, pathname);
   if (!filePath) {

@@ -20,9 +20,9 @@
     return item.year ? String(item.year).slice(0, 4) : "TBD";
   };
   const upcomingLabel = item => statusOf(item) === "backlog" ? "Backlog" : releaseLabel(item);
-  function gameCard(item, esc, view, upcoming) {
+  function gameCard(item, esc, view, upcoming, cachedProgress = null) {
     const art = window.SplitAppPages.profileArt;
-    const goal = Math.max(0, Number(item.goal) || 0, Number(item.completionTargetHours) || 0), hours = Math.max(0, Number(item.progress) || 0);
+    const goal = cachedProgress?.goal ?? Math.max(0, Number(item.goal) || 0, Number(item.completionTargetHours) || 0), hours = cachedProgress?.hours ?? Math.max(0, Number(item.progress) || 0);
     const percent = goal ? Math.min(100, Math.round(hours / goal * 100)) : 0;
     const year = item.year ? ` (${esc(String(item.year).slice(0, 4))})` : "";
     const open = `data-watchlist-open="${esc(item.id)}" role="button" tabindex="0" aria-label="Open details for ${esc(item.title)}"`;
@@ -57,12 +57,18 @@
     const tab = gamesTab === "upcoming" ? "upcoming" : "ongoing";
     const view = ["list", "posters", "cards", "large"].includes(gamesView) ? gamesView : "list";
     const ongoing = ongoingOf(items), upcoming = upcomingOf(items), rows = tab === "upcoming" ? upcoming : ongoing;
+    const progressByItem = new WeakMap();
+    const progressFor = item => {
+      let value = progressByItem.get(item);
+      if (!value) { value = { goal: Math.max(0, Number(item.goal) || 0, Number(item.completionTargetHours) || 0), hours: Math.max(0, Number(item.progress) || 0) }; progressByItem.set(item, value); }
+      return value;
+    };
     const viewIcon = { list: "list", posters: "layout-grid", cards: "rectangle-horizontal", large: "square" }[view], viewLabel = { list: "List", posters: "Posters", cards: "Cards", large: "Large" }[view];
     const toggle = `<button type="button" class="watchlist-view-toggle" data-games-view aria-label="Current view: ${viewLabel}. Tap to change view" title="${viewLabel} view · tap to cycle"><i data-lucide="${viewIcon}" aria-hidden="true"></i></button>`;
     const headingFor = (label, withToggle) => `<div class="watchlist-section-heading"><span class="watchlist-section-heading-spacer" aria-hidden="true"></span><h3>${label}</h3>${withToggle ? toggle : '<span class="watchlist-section-heading-spacer" aria-hidden="true"></span>'}</div>`;
     // Backlog tab: upcoming releases first under their own "Upcoming" heading, then the rest under "Backlog".
     const groupLabel = item => tab !== "upcoming" ? "Playing now" : statusOf(item) === "upcoming" ? "Upcoming" : "Backlog";
-    const cardsHtml = list => { let last = "", html = ""; list.forEach((item, index) => { const label = groupLabel(item); if (label !== last) { html += headingFor(label, index === 0); last = label; } html += gameCard(item, esc, view, tab === "upcoming"); }); return html; };
+    const cardsHtml = list => { let last = "", html = ""; list.forEach((item, index) => { const label = groupLabel(item); if (label !== last) { html += headingFor(label, index === 0); last = label; } html += gameCard(item, esc, view, tab === "upcoming", progressFor(item)); }); return html; };
     const restoring = Boolean(context.libraryLoading);
     const emptyTitle = restoring ? "Loading your games…" : tab === "upcoming" ? "Backlog is empty" : "Nothing in progress";
     const emptyHint = restoring ? "Your saved collection is being restored." : tab === "upcoming" ? "Games in your backlog (and upcoming releases) wait here. Tap + to move one to Ongoing." : "Start a game and mark it Playing to keep it right here.";

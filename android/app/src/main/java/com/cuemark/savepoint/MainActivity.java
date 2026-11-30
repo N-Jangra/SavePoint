@@ -1,6 +1,7 @@
 package com.cuemark.savepoint;
 
 import android.os.Bundle;
+import android.content.ComponentCallbacks2;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -10,6 +11,7 @@ import android.webkit.WebView;
 
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.WebViewListener;
+import com.cuemark.shared.RustDataCorePlugin;
 
 import androidx.lifecycle.Lifecycle;
 
@@ -31,6 +33,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ProviderConsentPlugin.class);
         registerPlugin(ScrollbarControlPlugin.class);
         registerPlugin(SyncNotificationPlugin.class);
+        registerPlugin(RustDataCorePlugin.class);
         super.onCreate(savedInstanceState);
         // A task removed from Recents starts at Games. A system-restored task
         // retains its saved route and scroll state after ordinary backgrounding.
@@ -50,6 +53,16 @@ public class MainActivity extends BridgeActivity {
                     return true;
                 }
             });
+        }
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
+                || level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
+                || level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
+            RustDataCorePlugin.trimCacheForMemoryPressure();
         }
     }
 

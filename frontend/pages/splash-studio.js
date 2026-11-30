@@ -64,8 +64,8 @@
         </div>
       </div>
       <div class="ss-fab" role="group" aria-label="Opening animation actions">
-        <button type="button" class="ss-fab-btn" data-ss-reset title="Reset size and name" aria-label="Reset size and name" ${fixed(draft) ? "hidden" : ""}><i data-lucide="undo-2" aria-hidden="true"></i></button>
-        <button type="button" class="ss-fab-btn is-primary" data-ss-save title="Save" aria-label="Save" ${same(draft, s) ? "disabled" : ""}><i data-lucide="check" aria-hidden="true"></i></button>
+        <button type="button" class="ss-fab-btn" data-ss-reset title="Reset size and name" aria-label="Reset size and name" ${fixed(draft) ? "hidden" : ""}><i data-lucide="undo-2" aria-hidden="true"></i><span>Reset</span></button>
+        <button type="button" class="ss-fab-btn is-primary" data-ss-save title="Save" aria-label="Save" ${same(draft, s) ? "disabled" : ""}><i data-lucide="check" aria-hidden="true"></i><span>Save</span></button>
       </div>
     </section>`;
   }

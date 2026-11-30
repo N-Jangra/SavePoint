@@ -39,10 +39,10 @@ test("sync badge and status page share the same metadata progress snapshot", () 
   assert.match(page, /data-sync-percent>\$\{c\.percent\}%/);
 });
 
-test("profile cover and avatar pickers omit titles without usable image URLs", () => {
+test("profile cover and avatar pickers omit titles without locally saved images", () => {
   const window = load(["pages/profile.js"]), esc = value => String(value ?? ""), items = [
     { id: "empty", title: "No pictures", thumbnailPath: "legacy-folder-path" },
-    { id: "gallery", title: "Gallery only", cachedDetails: { sections: [{ kind: "gallery", title: "Screenshots", items: [{ image: "https://x/shot.jpg" }] }] } }
+    { id: "gallery", title: "Gallery only", localImageData: { "cachedDetails.sections.0.items.0.image": "data:image/jpeg;base64,AA==" }, cachedDetails: { sections: [{ kind: "gallery", title: "Screenshots", items: [{ image: "https://x/shot.jpg" }] }] } }
   ];
   window.SplitAppPages.setCoverTab("cover");
   const html = window.SplitAppPages["profile-cover"]({ items, prefs: { profileCoverSource: "pinned" }, esc });
@@ -53,6 +53,42 @@ test("profile cover and avatar pickers omit titles without usable image URLs", (
   const stalePinned = window.SplitAppPages["profile-cover"]({ items, esc, prefs: { profileAvatarSource: "pinned", profileAvatarPinned: "empty", profileAvatarPinnedImage: "https://old.invalid/missing.jpg" } });
   assert.doesNotMatch(stalePinned, /old\.invalid/);
   assert.equal(window.SplitAppPages.coverCandidates(items[0], "cover").length, 0);
+});
+
+test("profile art skips revoked blobs and remote URLs without a saved local copy", () => {
+  const window = load(["pages/profile.js"]);
+  window.SplitAppPages["profile-cover"]({ items: [], prefs: {}, esc, isLocalImageUrlAvailable: url => url !== "blob:revoked" });
+  const pages = window.SplitAppPages;
+  const item = { id: "stale", title: "Stale art", customCover: "blob:revoked", localThumbnailData: "blob:revoked", image: "https://img.example/saved.jpg", localPortraitData: "data:image/jpeg;base64,AA==" };
+  assert.equal(pages.profileArt.artOf(item), "data:image/jpeg;base64,AA==");
+  assert.doesNotMatch(pages.profileArt.artList(item).join(" "), /blob:revoked/);
+});
+
+test("profile poster markup resolves item-local data URIs after mount instead of duplicating them in HTML", () => {
+  const window = load(["pages/profile.js"]);
+  window.SplitAppBackend = { cachedItemArt: async () => "" };
+  const data = `data:image/jpeg;base64,${"A".repeat(24000)}`;
+  const item = { id: "local-art", title: "Local artwork", image: "https://img.example/poster.jpg", localImageData: { image: data } };
+  const poster = window.SplitAppPages.profileArt.imgMarkup(item, esc);
+  assert.doesNotMatch(poster, /data:image\/jpeg;base64/);
+  assert.match(poster, /data-local-item-id="local-art"/);
+  const pinned = window.SplitAppPages.profileArt.imgMarkup(item, esc, { override: data });
+  assert.match(pinned, /data-lazy-src="data:image\/jpeg;base64,/);
+});
+
+test("Discover suggestions persist for the current day and include source, category, and key state in the cache key", () => {
+  const app = read("app.js");
+  assert.match(app, /discoverSuggestionsStorageKey = `\$\{config\.key\}_discover_suggestions_v1`/);
+  assert.match(app, /cached\?\.key === key && cached\.day === new Date\(\)\.toDateString\(\)/);
+  assert.match(app, /\$\{sourceKey\}\|\$\{category\}\|\$\{new Date\(\)\.toDateString\(\)\}\|\$\{prefs\.apiKeys\?\.rawg \? "k" : ""\}/);
+  assert.match(app, /localStorage\.setItem\(discoverSuggestionsStorageKey, JSON\.stringify\(\{ key: cacheKey, day: new Date\(\)\.toDateString\(\), sections \}\)\)/);
+});
+
+test("returning from Discover details preserves the query and cached result list", () => {
+  const app = read("app.js");
+  assert.match(app, /returningToDiscover = previousPage === "details" && nextPage === "discover" && detailReturnPage\.startsWith\("discover"\)/);
+  assert.match(app, /!returningToDiscover\) \{ discoverSource = ""; discoverQuery = ""; exploreQuery = ""; discoverSubmitted = ""; discoverRequestId\+\+; discoverCache = null; \}/);
+  assert.match(app, /discoverCache && discoverCache\.source === discoverSource && discoverCache\.query === discoverQuery\) paintDiscoverResults/);
 });
 
 test("quick setup does not downgrade a completed game when it is also picked for the backlog", () => {
@@ -158,7 +194,7 @@ test("Explore shares its query across Normal and Mix Fetch and clears it only wh
 test("offline poster cache misses use saved-folder images and failed remote images retry locally", () => {
   const app = read("app.js");
   const drain = app.slice(app.indexOf("async function drainDeferredLocalImages"), app.indexOf("function activateDeferredImage"));
-  assert.match(drain, /navigator\.onLine\)\s*\{\s*\/\/ Not cached yet/);
+  assert.match(drain, /navigator\.onLine && !nativeAndroid\)\s*\{\s*\/\/ Not cached yet/);
   assert.match(drain, /else \{ slow\.push\(record\); continue; \}/);
   const activate = app.slice(app.indexOf("function activateDeferredImage"), app.indexOf("\/\/ Poster shimmer"));
   assert.match(activate, /image\.addEventListener\("error", async \(\) =>/);
@@ -449,6 +485,25 @@ test("Profile links to all games, favorites, and every trackable status collecti
   assert.ok(html.indexOf("On Hold <small>1</small>") < html.indexOf("Dropped <small>1</small>"));
 });
 
+test("Favorites page exposes an always-available picker action for adding more favorites", () => {
+  const pageSet = pages();
+  const html = pageSet.favorites({ items: sample, esc, dataRevision: 1, favoritePickerMode: false });
+  assert.match(html, /data-favorite-picker-toggle[^>]*aria-label="Choose more favorites"/);
+  const picker = pageSet.favorites({ items: sample, esc, dataRevision: 1, favoritePickerMode: true });
+  assert.match(picker, /data-favorite-picker-toggle[^>]*aria-label="Done choosing favorites"/);
+  assert.match(picker, /Add your favorite games|Pick your favorite games|favorite-picker-intro/);
+});
+
+test("Library cards can enter multi-select on hold and the action toolbar is at the top without category actions", () => {
+  const app = read("app.js");
+  assert.match(app, /page !== "dashboard" && page !== "library"/);
+  assert.match(app, /suppressHoldClick = id; enterSelectMode\(id\)/);
+  assert.match(app, /data-select-act="delete"[^>]*aria-label="Move to recycle bin"/);
+  assert.match(app, /data-select-act="done"[^>]*aria-label="Done selecting"/);
+  assert.doesNotMatch(app.slice(app.indexOf("function applySelectionUI()"), app.indexOf("const selectedItems")), /data-select-act="category"/);
+  assert.match(read("styles.css"), /\.select-bar[^\n]*top:calc\(8px \+ env\(safe-area-inset-top\)\)/);
+});
+
 test("Profile shows status add cards only when that collection is empty", () => {
   const { profile } = pages();
   const items = [game(1, "Active", "Playing"), game(2, "Held", "On Hold")];
@@ -486,6 +541,21 @@ test("My games filters by status, platform, and search, and sorts", () => {
   assert.equal(libraryRows()[0].title, "Done Game");
   const empty = library(libraryContext({ query: "zzz" }));
   assert.match(empty, /No games match/);
+});
+
+test("My games search and facets refresh memoized values after a title is edited", () => {
+  const { library, libraryRows } = pages();
+  const item = game("mutable", "Old title", "Backlog", { platform: "PC", cachedDetails: { tags: ["Old tag"] } });
+  const context = libraryContext({ query: "old title" }, [item]);
+  library(context);
+  assert.equal(libraryRows().length, 1);
+  item.title = "New title";
+  library({ ...context, libraryState: { ...context.libraryState, query: "new title" }, dataRevision: 2 });
+  assert.equal(libraryRows().length, 1, "lowercase title memo follows the current title value");
+  item.platform = "Switch";
+  item.cachedDetails = { tags: ["New tag"] };
+  library({ ...context, libraryState: { ...context.libraryState, query: "", platform: "Switch", tag: "New tag" }, dataRevision: 3 });
+  assert.equal(libraryRows().length, 1, "platform and tags update when metadata is replaced");
 });
 
 test("status collections constrain rows and omit favorites filtering", () => {
@@ -537,6 +607,25 @@ test("My games view comes from saved state and falls back to posters", () => {
   assert.match(library(libraryContext({ view: "nonsense" })), /library-grid is-grid/);
 });
 
+test("My games exposes mass selection and marks cards for grid, list, and virtual views", () => {
+  const { library, virtualGrid } = pages();
+  const context = libraryContext({ view: "grid" });
+  context.config = { categories: [{ key: "game", label: "Games" }, { key: "book", label: "Books" }] };
+  context.selectMode = false;
+  const grid = library(context);
+  assert.match(grid, /data-library-select-toggle aria-label="Select games"/);
+  assert.match(grid, /class="item-card library-select-card" data-item="1"/);
+  const list = library({ ...context, libraryState: { ...context.libraryState, view: "list" } });
+  assert.match(list, /class="item-card library-select-card" data-item="1"><button[^>]*class="library-row"/);
+  const many = Array.from({ length: 100 }, (_, index) => game(index + 1, `Game ${index}`, "Backlog"));
+  many.sort((a, b) => a.title.localeCompare(b.title));
+  library({ ...context, items: many });
+  assert.match(virtualGrid("library").tile(0), /class="item-card library-select-card" data-item="1"/);
+  assert.match(read("app.js"), /if \(page === "library"\) \(window\.SplitAppPages\.libraryRows\?\.\(\) \|\| \[\]\)\.forEach/);
+  assert.match(read("app.js"), /data-select-act="status"/);
+  assert.doesNotMatch(read("app.js"), /data-select-act="category"|function applyBulkCategory\(list, key\)/);
+});
+
 test("large libraries are windowed instead of rendered in full", () => {
   const { library, virtualGrid } = pages();
   const many = Array.from({ length: 10_000 }, (_, index) => game(index + 1, `Game ${String(index).padStart(5, "0")}`, "Backlog"));
@@ -567,6 +656,15 @@ test("10k load: Games and Dashboard keep rendered card windows bounded", () => {
   assert.ok((home.match(/class="item-card/g) || []).length <= 16, "Android Dashboard renders only its initial card budget");
 });
 
+test("Games cards reuse one progress snapshot per title during a render", () => {
+  const { games } = pages();
+  let progressReads = 0;
+  const item = game(1, "Measured Game", "Playing", { get progress() { progressReads++; return 3; } });
+  const html = games({ items: [item], esc, gamesTab: "ongoing", gamesView: "list" });
+  assert.match(html, /3 \/ 10 h played/);
+  assert.equal(progressReads, 1);
+});
+
 test("bottom bar opacity control shows only for the Transparent background and phones keep the chosen background", () => {
   const settings = read("pages/settings.js"), app = read("app.js"), styles = `${read("styles.css")}\n${read("styles/demo-pages.css")}`;
   assert.match(settings, /bottomBarTransparency" && prefs\.bottomBarBackground !== "transparent"/);
@@ -578,8 +676,8 @@ test("bottom bar opacity control shows only for the Transparent background and p
 
 test("IndexedDB change tracking keeps compact fingerprints for a 10k library", async () => {
   const source = read("backend/idb-store.js");
-  assert.match(source, /id -> compact content fingerprint/);
-  assert.match(source, /known\.set\(String\(item\.id\), signature\(item\)\)/);
+  assert.match(source, /id -> game-row fingerprint/);
+  assert.match(source, /known\.set\(id, signature\(withoutDetails\(item\)\)\)/);
   assert.doesNotMatch(source, /known\.set\(String\(item\.id\), JSON\.stringify\(item\)\)/);
   const signature = source.match(/function signature\(value\) \{([\s\S]*?)\n  \}/)?.[0];
   assert.ok(signature, "content fingerprint helper is present");
