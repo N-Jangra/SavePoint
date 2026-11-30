@@ -8,6 +8,7 @@ These documents describe the current SavePoint source tree. Recent fixes and doc
 - [Metadata analysis](metadata-analysis.md) — provider flows, endpoint behavior, cache, and failure handling.
 - [Metadata sources](metadata.md) — built-in providers, credentials, custom JSON sources, and Mix fetch.
 - [Storage](storage.md) — browser mirror, Android encrypted storage, and metadata cache.
+- [Packaging](packaging.md) — step-by-step APK build, including the Rust library.
 - [Rust data core](../rust-data-core/README.md) — bounded native cache, ABI fallback and build/test commands.
 - [File layout](file-schema.md) — source and Android project structure.
 - [Requirements](requirements.md) — local preview and Android toolchain.
