@@ -5,7 +5,11 @@
   const collator = new Intl.Collator(undefined, { sensitivity: "base" });
   const virtualSources = new Map();
   const lowerTitles = new WeakMap();
-  const lowerTitle = item => { let value = lowerTitles.get(item); if (value === undefined) { value = String(item.title || "").toLocaleLowerCase(); lowerTitles.set(item, value); } return value; };
+  const lowerTitle = item => {
+    const source = String(item.title || ""), cached = lowerTitles.get(item);
+    if (cached?.source === source) return cached.value;
+    const value = source.toLocaleLowerCase(); lowerTitles.set(item, { source, value }); return value;
+  };
   let lastRows = [];
   const SORTS = [["alpha", "Alphabetical"], ["recent", "Recently added"], ["played", "Most played"], ["rating", "Top rated"], ["updated", "Recently updated"]];
   const VIEWS = [["grid", "Posters", "layout-grid"], ["large", "Large", "square"], ["list", "List", "list"]];
@@ -40,19 +44,26 @@
     sortCache = { items, revision, key: sort, rows: [...items].sort(sorters[sort] || sorters.alpha) };
     return sortCache.rows;
   }
-  const platformsOf = item => [...new Set(String(item.platform || "").split(/[,/|]/).map(value => value.trim()).filter(Boolean))];
+  const platformCache = new WeakMap();
+  const platformsOf = item => {
+    const source = String(item?.platform || ""), cached = platformCache.get(item);
+    if (cached?.source === source) return cached.values;
+    const values = [...new Set(source.split(/[,/|]/).map(value => value.trim()).filter(Boolean))];
+    platformCache.set(item, { source, values }); return values;
+  };
   const tagsCache = new WeakMap();
   const tagsOf = item => {
     if (!item || typeof item !== "object") return [];
-    let tags = tagsCache.get(item);
-    if (tags) return tags;
+    const details = item.cachedDetails || {}, facts = item.facts || {};
+    const sources = [item.tags, item.categories, item.genres, item.genre, details, facts];
+    const cached = tagsCache.get(item);
+    if (cached && sources.every((source, index) => source === cached.sources[index])) return cached.values;
     const asNames = value => (Array.isArray(value) ? value : typeof value === "string" ? value.split(/[,;|]/) : [])
       .map(tag => typeof tag === "string" ? tag : tag?.name || tag?.label || "")
       .map(tag => String(tag).trim()).filter(Boolean);
-    const details = item.cachedDetails || {}, facts = item.facts || {};
-    tags = [...new Set([...asNames(item.tags), ...asNames(item.categories), ...asNames(item.genres), ...asNames(item.genre), ...asNames(details.tags), ...asNames(facts.tags)])];
-    tagsCache.set(item, tags);
-    return tags;
+    const values = [...new Set([...asNames(item.tags), ...asNames(item.categories), ...asNames(item.genres), ...asNames(item.genre), ...asNames(details.tags), ...asNames(facts.tags)])];
+    tagsCache.set(item, { sources, values });
+    return values;
   };
   const tagKey = value => String(value || "").trim().toLocaleLowerCase();
   function filterRows(context) {

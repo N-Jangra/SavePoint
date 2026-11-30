@@ -64,6 +64,18 @@ test("profile art skips revoked blobs and remote URLs without a saved local copy
   assert.doesNotMatch(pages.profileArt.artList(item).join(" "), /blob:revoked/);
 });
 
+test("profile poster markup resolves item-local data URIs after mount instead of duplicating them in HTML", () => {
+  const window = load(["pages/profile.js"]);
+  window.SplitAppBackend = { cachedItemArt: async () => "" };
+  const data = `data:image/jpeg;base64,${"A".repeat(24000)}`;
+  const item = { id: "local-art", title: "Local artwork", image: "https://img.example/poster.jpg", localImageData: { image: data } };
+  const poster = window.SplitAppPages.profileArt.imgMarkup(item, esc);
+  assert.doesNotMatch(poster, /data:image\/jpeg;base64/);
+  assert.match(poster, /data-local-item-id="local-art"/);
+  const pinned = window.SplitAppPages.profileArt.imgMarkup(item, esc, { override: data });
+  assert.match(pinned, /data-lazy-src="data:image\/jpeg;base64,/);
+});
+
 test("Discover suggestions persist for the current day and include source, category, and key state in the cache key", () => {
   const app = read("app.js");
   assert.match(app, /discoverSuggestionsStorageKey = `\$\{config\.key\}_discover_suggestions_v1`/);
@@ -531,6 +543,21 @@ test("My games filters by status, platform, and search, and sorts", () => {
   assert.match(empty, /No games match/);
 });
 
+test("My games search and facets refresh memoized values after a title is edited", () => {
+  const { library, libraryRows } = pages();
+  const item = game("mutable", "Old title", "Backlog", { platform: "PC", cachedDetails: { tags: ["Old tag"] } });
+  const context = libraryContext({ query: "old title" }, [item]);
+  library(context);
+  assert.equal(libraryRows().length, 1);
+  item.title = "New title";
+  library({ ...context, libraryState: { ...context.libraryState, query: "new title" }, dataRevision: 2 });
+  assert.equal(libraryRows().length, 1, "lowercase title memo follows the current title value");
+  item.platform = "Switch";
+  item.cachedDetails = { tags: ["New tag"] };
+  library({ ...context, libraryState: { ...context.libraryState, query: "", platform: "Switch", tag: "New tag" }, dataRevision: 3 });
+  assert.equal(libraryRows().length, 1, "platform and tags update when metadata is replaced");
+});
+
 test("status collections constrain rows and omit favorites filtering", () => {
   const { library, libraryRows } = pages();
   for (const status of ["On Hold", "Dropped", "Completed", "Backlog", "Playing"]) {
@@ -629,6 +656,15 @@ test("10k load: Games and Dashboard keep rendered card windows bounded", () => {
   assert.ok((home.match(/class="item-card/g) || []).length <= 16, "Android Dashboard renders only its initial card budget");
 });
 
+test("Games cards reuse one progress snapshot per title during a render", () => {
+  const { games } = pages();
+  let progressReads = 0;
+  const item = game(1, "Measured Game", "Playing", { get progress() { progressReads++; return 3; } });
+  const html = games({ items: [item], esc, gamesTab: "ongoing", gamesView: "list" });
+  assert.match(html, /3 \/ 10 h played/);
+  assert.equal(progressReads, 1);
+});
+
 test("bottom bar opacity control shows only for the Transparent background and phones keep the chosen background", () => {
   const settings = read("pages/settings.js"), app = read("app.js"), styles = `${read("styles.css")}\n${read("styles/demo-pages.css")}`;
   assert.match(settings, /bottomBarTransparency" && prefs\.bottomBarBackground !== "transparent"/);
@@ -640,8 +676,8 @@ test("bottom bar opacity control shows only for the Transparent background and p
 
 test("IndexedDB change tracking keeps compact fingerprints for a 10k library", async () => {
   const source = read("backend/idb-store.js");
-  assert.match(source, /id -> compact content fingerprint/);
-  assert.match(source, /known\.set\(String\(item\.id\), signature\(item\)\)/);
+  assert.match(source, /id -> game-row fingerprint/);
+  assert.match(source, /known\.set\(id, signature\(withoutDetails\(item\)\)\)/);
   assert.doesNotMatch(source, /known\.set\(String\(item\.id\), JSON\.stringify\(item\)\)/);
   const signature = source.match(/function signature\(value\) \{([\s\S]*?)\n  \}/)?.[0];
   assert.ok(signature, "content fingerprint helper is present");
