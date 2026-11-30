@@ -1,6 +1,7 @@
 package com.cuemark.savepoint;
 
 import android.os.Bundle;
+import android.content.ComponentCallbacks2;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -52,6 +53,16 @@ public class MainActivity extends BridgeActivity {
                     return true;
                 }
             });
+        }
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
+                || level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
+                || level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
+            RustDataCorePlugin.trimCacheForMemoryPressure();
         }
     }
 

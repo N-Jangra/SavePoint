@@ -11,6 +11,7 @@
   const folderArchiveHashKey = `${storageKey}_folder_archive_hashes_v2`;
   const itemIds = new Set();
   const itemSnapshots = new Map(); // id -> compact fingerprint, never a second copy of the serialized library
+  const itemDetailsRefs = new Map(); // main-thread references detect replacement before payloads are cloned to the IDB worker
   function snapshotFingerprint(value) {
     let first = 0x811c9dc5, second = 0x9e3779b9;
     for (let index = 0; index < value.length; index++) {
@@ -137,6 +138,13 @@
     return `${text.length}:${(first >>> 0).toString(16)}${(second >>> 0).toString(16)}`;
   };
   const imageCacheRef = (item, path, source) => ({ key: `${String(item.id)}:image:${imageHash(JSON.stringify(path))}`, sig: imageHash(source) });
+  function artworkCacheEntries(item) {
+    if (!item?.id) return [];
+    return collectImageCandidates(item).flatMap(candidate => candidate.paths.map(path => {
+      const ref = imageCacheRef(item, path, candidate.source);
+      return { key: ref.key, signature: ref.sig, cacheSignature: ref.sig, path, source: candidate.source };
+    }));
+  }
   const imageObjectUrls = new Map();
   const imageObjectUrlKeyIndex = new Map();
   const staleImageObjectUrls = new Set();
@@ -257,18 +265,22 @@
     libraryImageWarmup = (async () => {
       let cached = 0;
       const queue = items.filter(item => item?.id && collectImageCandidates(item).length);
-      for (const item of queue) {
-        while (document.hidden) await new Promise(resolve => setTimeout(resolve, 3000));
-        await new Promise(resolve => {
-          if (window.requestIdleCallback) window.requestIdleCallback(() => resolve(), { timeout: 1200 });
-          else setTimeout(resolve, 30);
-        });
-        // Existing data-URL artwork can be migrated offline; remote images are
-        // fetched only when the device reports connectivity. Each title's
-        // gallery is committed together into the dedicated IndexedDB image store.
-        cached += await cacheItemImages(item).catch(() => 0);
-        if (queue.length > 1) await new Promise(resolve => setTimeout(resolve, 60));
-      }
+      const memory = Number(navigator.deviceMemory) || 4;
+      const workers = Math.min(queue.length, memory <= 2 ? 1 : 2);
+      await Promise.all(Array.from({ length: workers }, async () => {
+        while (queue.length) {
+          while (document.hidden) await new Promise(resolve => setTimeout(resolve, 3000));
+          await new Promise(resolve => {
+            if (window.requestIdleCallback) window.requestIdleCallback(() => resolve(), { timeout: 1200 });
+            else setTimeout(resolve, 30);
+          });
+          const item = queue.shift();
+          // Keep a small pool so cached art backfill makes progress without
+          // flooding the network or IndexedDB on low-memory devices.
+          cached += await cacheItemImages(item).catch(() => 0);
+          if (queue.length > 1) await new Promise(resolve => setTimeout(resolve, 60));
+        }
+      }));
       await syncCachedArtworkToFolder(items).catch(error => console.warn("Could not mirror cached artwork into the selected folder", error));
       return cached;
     })().finally(() => { libraryImageWarmup = null; });
@@ -395,7 +407,7 @@
     } catch (_) { return {}; }
   }
 
-  async function listFolderTreeItems(uri, { hydrate = true } = {}) {
+  async function listFolderTreeItems(uri, { hydrate = true, onlyIds = null } = {}) {
     const plugin = window.Capacitor?.Plugins?.BackupFolder;
     if (!uri || !plugin?.listFiles) return [];
     const rootFiles = (await plugin.listFiles({ uri }))?.files || [];
@@ -405,7 +417,8 @@
     const games = treeFiles.find(file => file.name === "games" && file.uri);
     if (!games) return [];
     const gameFolders = (await plugin.listFiles({ uri: games.uri }))?.files || [];
-    const queue = gameFolders.filter(folder => folder.uri);
+    const wantedIds = onlyIds ? new Set([...onlyIds].map(String)) : null;
+    const queue = gameFolders.filter(folder => folder.uri && (!wantedIds || wantedIds.has(String(folder.name))));
     const items = [];
     const worker = async () => {
       while (queue.length) {
@@ -980,7 +993,16 @@
 
   async function hydrateFolderData(data, uri) {
     if (!data || !Array.isArray(data.items)) return data;
-    const mirroredItems = await listFolderTreeItems(uri, { hydrate: false });
+    // Portable database snapshots already carry complete rows and artwork refs.
+    // Only read per-game index files when a row is missing artwork references;
+    // scanning every SAF directory here adds hundreds of serialized bridge calls.
+    const needsArtworkRefs = data.items.filter(item => collectImageCandidates(item).length
+      && !(Array.isArray(item.localImageFiles) && item.localImageFiles.length));
+    if (!needsArtworkRefs.length) return data;
+    const mirroredItems = await listFolderTreeItems(uri, {
+      hydrate: false,
+      onlyIds: needsArtworkRefs.map(item => itemDirectoryName(item))
+    });
     if (!mirroredItems.length) return data;
     const mirroredById = new Map(mirroredItems.map(item => [String(item.id), item]));
     return {
@@ -1140,12 +1162,16 @@
     // Backfill the Android/data recovery mirror in the background; normal app
     // startup still reads the faster IndexedDB/internal record stores.
     try { window.Capacitor?.Plugins?.EncryptedStore?.ensureMirror?.().catch(error => console.warn("Could not prepare the Android app-data mirror", error)); } catch (_) {}
-    const mirror = readMirror();
-    let data = {
-      items: Array.isArray(mirror.items) ? mirror.items : [],
-      history: Array.isArray(mirror.history) ? mirror.history : [],
-      preferences: mirror.preferences && typeof mirror.preferences === "object" ? mirror.preferences : {}
+    const emptyData = { items: [], history: [], preferences: {} };
+    const readLegacyData = () => {
+      const mirror = readMirror();
+      return {
+        items: Array.isArray(mirror.items) ? mirror.items : [],
+        history: Array.isArray(mirror.history) ? mirror.history : [],
+        preferences: mirror.preferences && typeof mirror.preferences === "object" ? mirror.preferences : {}
+      };
     };
+    let data = emptyData;
     if (idbHealthy) {
       try {
         // Keep startup bounded: cached provider details are a separate IDB
@@ -1154,13 +1180,18 @@
         // heap before the first useful frame can render.
         const stored = await window.SplitAppIDB.loadAll({ withDetails: false });
         if (!stored.empty) {
-          data = { items: stored.items, history: stored.history.length ? stored.history : data.history, preferences: { ...data.preferences, ...stored.preferences } };
-        } else if (data.items.length) {
+          data = { items: stored.items, history: stored.history, preferences: stored.preferences };
+        } else {
           // First run after upgrade: move the old localStorage library into IndexedDB.
-          await window.SplitAppIDB.save(data);
-          writeMirror(data);
+          data = readLegacyData();
+          if (data.items.length) {
+            await window.SplitAppIDB.save(data);
+            writeMirror(data);
+          }
         }
-      } catch (error) { console.warn("IndexedDB load failed; using localStorage", error); idbHealthy = false; }
+      } catch (error) { console.warn("IndexedDB load failed; using localStorage", error); idbHealthy = false; data = readLegacyData(); }
+    } else {
+      data = readLegacyData();
     }
     if (fast) {
       if (!data.items.length) return null;
@@ -1292,25 +1323,38 @@
     const history = Array.isArray(data.history) ? clone(data.history) : [];
     const preferences = data.preferences && typeof data.preferences === "object" ? clone(data.preferences) : {};
     if (preferences.folderSyncDelay !== undefined && Number.isFinite(Number(preferences.folderSyncDelay))) folderDelayMs = Math.max(0, Number(preferences.folderSyncDelay)) * 1000;
-    let payload;
+    let payload, trackedItems = [], removedIds = [], detailRefs = [];
     if (scope.full || !idbHealthy) {
+      trackedItems = Array.isArray(data.items) ? data.items : [];
+      const nextIds = new Set(trackedItems.map(item => String(item?.id)));
+      removedIds = [...itemIds].filter(id => !nextIds.has(id));
+      detailRefs = trackedItems.filter(item => item?.id != null && Object.prototype.hasOwnProperty.call(item, "cachedDetails"));
       payload = { items: Array.isArray(data.items) ? clone(data.items) : [], history, preferences, urgent: Boolean(scope.urgent) };
+      payload.detailsChangedIds = detailRefs.filter(item => itemDetailsRefs.get(String(item.id)) !== item.cachedDetails).map(item => String(item.id));
     } else {
       const wanted = new Set([...(scope.ids || [])].map(String));
-      const changed = wanted.size ? clone((data.items || []).filter(item => wanted.has(String(item.id)))) : [];
-      const removedIds = [...(scope.removed || [])].map(String);
+      const candidates = Array.isArray(data.changedItems) ? data.changedItems : (data.items || []).filter(item => wanted.has(String(item.id)));
+      trackedItems = wanted.size ? candidates.filter(item => wanted.has(String(item.id))) : [];
+      const changed = clone(trackedItems);
+      removedIds = [...(scope.removed || [])].map(String);
       const live = data.items;
       payload = { scoped: true, changed, removedIds, history, preferences, live, count: Array.isArray(live) ? live.length : 0, urgent: Boolean(scope.urgent) };
+      detailRefs = trackedItems.filter(item => Object.prototype.hasOwnProperty.call(item, "cachedDetails"));
+      payload.detailsChangedIds = detailRefs.filter(item => itemDetailsRefs.get(String(item.id)) !== item.cachedDetails).map(item => String(item.id));
     }
     const write = appSaveQueue.then(() => saveSnapshot(payload), () => saveSnapshot(payload));
-    appSaveQueue = write.catch(() => {});
-    return write;
+    const committed = write.then(() => {
+      detailRefs.forEach(item => itemDetailsRefs.set(String(item.id), item.cachedDetails));
+      removedIds.forEach(id => itemDetailsRefs.delete(String(id)));
+    });
+    appSaveQueue = committed.catch(() => {});
+    return committed;
   }
 
   let lastMetaJson = "";
   async function saveScoped(payload) {
     const stored = payload.changed.map(item => (activeFolderUri ? portableItem(item) : browserData({ items: [item] }).items[0]));
-    try { await window.SplitAppIDB.saveSome({ changed: stored, removedIds: payload.removedIds, history: payload.history, preferences: payload.preferences }); }
+    try { await window.SplitAppIDB.saveSome({ changed: stored, removedIds: payload.removedIds, detailsChangedIds: payload.detailsChangedIds, history: payload.history, preferences: payload.preferences }); }
     catch (error) { console.warn("IndexedDB save failed; falling back to a full save", error); idbHealthy = false; throw error; }
     writeMirror({ items: [], history: payload.history, preferences: payload.preferences });
     const folderWrite = scheduleFolderWrite(() => portableData({ items: payload.live, history: payload.history, preferences: payload.preferences }), payload.count, payload.urgent || payload.removedIds.length > 0);
@@ -1345,7 +1389,7 @@
     }
     const stored = activeFolderUri ? portableData(payload) : browserData(payload);
     if (idbHealthy) {
-      try { await window.SplitAppIDB.save(stored); }
+      try { await window.SplitAppIDB.save({ ...stored, detailsChangedIds: payload.detailsChangedIds }); }
       catch (error) { console.warn("IndexedDB save failed; using localStorage", error); idbHealthy = false; }
     }
     writeMirror(stored);
@@ -1622,6 +1666,7 @@
     setImageStorage,
     collectImageCandidates,
     collectAllImageCandidates,
+    artworkCacheEntries,
     inspectFolder,
     isNativeFolderStorageAvailable: hasFolderPlugin
   });

@@ -1,10 +1,13 @@
 use std::collections::{HashMap, VecDeque};
+use std::borrow::Cow;
 use std::ffi::c_void;
 use std::sync::{Mutex, MutexGuard, OnceLock};
+use serde_json::value::RawValue;
 
 pub const MAX_CACHE_BYTES: usize = 16 * 1024 * 1024;
 pub const MAX_ENTRY_BYTES: usize = 4 * 1024 * 1024;
 pub const MAX_TRANSFER_BYTES: usize = 1024 * 1024;
+pub const MAX_BATCH_BYTES: usize = 4 * 1024 * 1024;
 pub const MAX_ENTRIES: usize = 256;
 const DEFAULT_CACHE_BYTES: usize = 8 * 1024 * 1024;
 
@@ -33,6 +36,102 @@ pub struct DetailCache {
     order: VecDeque<(String, u64)>,
     stats: CacheStats,
     sequence: u64,
+}
+
+#[derive(serde::Deserialize)]
+struct DetailBatchPutRow<'a> {
+    #[serde(borrow)] key: Option<Cow<'a, str>>,
+    #[serde(borrow)] revision: Option<Cow<'a, str>>,
+    #[serde(borrow)] details: Option<&'a RawValue>,
+}
+
+#[derive(serde::Deserialize)]
+struct DetailBatchLookupRow<'a> {
+    #[serde(borrow)] key: Option<Cow<'a, str>>,
+    #[serde(borrow)] revision: Option<Cow<'a, str>>,
+}
+
+#[derive(serde::Deserialize)]
+struct DetailBatchPutTuple<'a>(
+    #[serde(borrow)] Option<Cow<'a, str>>,
+    #[serde(borrow)] Option<Cow<'a, str>>,
+    #[serde(borrow)] Option<&'a RawValue>,
+);
+
+#[derive(serde::Deserialize)]
+struct DetailBatchLookupTuple<'a>(
+    #[serde(borrow)] Option<Cow<'a, str>>,
+    #[serde(borrow)] Option<Cow<'a, str>>,
+);
+
+fn put_detail_batch_compact(rows_json: &str, core: &mut DetailCache) -> Option<String> {
+    if rows_json.len() > MAX_BATCH_BYTES { return None; }
+    let rows: Vec<Option<DetailBatchPutTuple<'_>>> = serde_json::from_str(rows_json).ok()?;
+    let results = rows.into_iter().map(|row| {
+        let Some(DetailBatchPutTuple(Some(key), Some(revision), Some(details))) = row else { return false; };
+        let value = details.get().as_bytes();
+        if value.first() != Some(&b'{') || value.len() > MAX_ENTRY_BYTES { return false; }
+        core.put(key.into_owned(), revision.into_owned(), value.to_vec())
+    }).collect::<Vec<_>>();
+    serde_json::to_string(&results).ok()
+}
+
+fn get_detail_batch_compact(rows_json: &str, core: &mut DetailCache) -> Option<String> {
+    if rows_json.len() > MAX_BATCH_BYTES { return None; }
+    let rows: Vec<Option<DetailBatchLookupTuple<'_>>> = serde_json::from_str(rows_json).ok()?;
+    let mut capacity = 2usize.saturating_add(rows.len().saturating_sub(1));
+    for row in &rows {
+        let Some(DetailBatchLookupTuple(Some(key), Some(revision))) = row.as_ref() else { continue; };
+        if let Some(entry) = core.rows.get(key.as_ref()).filter(|entry| entry.revision == revision.as_ref()) {
+            capacity = capacity.saturating_add(entry.bytes.len());
+        } else { capacity = capacity.saturating_add(4); }
+    }
+    let mut encoded = String::with_capacity(capacity.min(MAX_BATCH_BYTES));
+    encoded.push('[');
+    for (index, row) in rows.into_iter().enumerate() {
+        if index > 0 { encoded.push(','); }
+        let Some(DetailBatchLookupTuple(Some(key), Some(revision))) = row else { encoded.push_str("null"); continue; };
+        if let Some(value) = core.get_ref(key.as_ref(), revision.as_ref()).and_then(|bytes| std::str::from_utf8(bytes).ok()) { encoded.push_str(value); }
+        else { encoded.push_str("null"); }
+    }
+    encoded.push(']');
+    Some(encoded)
+}
+
+fn put_detail_batch(rows_json: &str, core: &mut DetailCache) -> Option<String> {
+    if rows_json.len() > MAX_BATCH_BYTES { return None; }
+    let rows: Vec<Option<DetailBatchPutRow<'_>>> = serde_json::from_str(rows_json).ok()?;
+    let results = rows.into_iter().map(|row| {
+        let Some(row) = row else { return false; };
+        let (Some(key), Some(revision), Some(details)) = (row.key, row.revision, row.details) else { return false; };
+        let value = details.get().as_bytes();
+        if value.first() != Some(&b'{') || value.len() > MAX_ENTRY_BYTES { return false; }
+        core.put(key.into_owned(), revision.into_owned(), value.to_vec())
+    }).collect::<Vec<_>>();
+    serde_json::to_string(&results).ok()
+}
+
+fn get_detail_batch(rows_json: &str, core: &mut DetailCache) -> Option<String> {
+    if rows_json.len() > MAX_BATCH_BYTES { return None; }
+    // Deserialize only borrowed keys/revisions. serde_json skips unknown fields
+    // such as detail payloads without materializing their JSON trees.
+    let rows: Vec<Option<DetailBatchLookupRow<'_>>> = serde_json::from_str(rows_json).ok()?;
+    let mut encoded = String::with_capacity(rows_json.len());
+    encoded.push('[');
+    for (index, row) in rows.into_iter().enumerate() {
+        if index > 0 { encoded.push(','); }
+        let Some(row) = row else { encoded.push_str("null"); continue; };
+        let (Some(key), Some(revision)) = (row.key, row.revision) else { encoded.push_str("null"); continue; };
+        if let Some(value) = core.get_ref(key.as_ref(), revision.as_ref()).and_then(|bytes| std::str::from_utf8(bytes).ok()) {
+            encoded.push_str("{\"key\":");
+            encoded.push_str(&serde_json::to_string(key.as_ref()).ok()?);
+            encoded.push_str(",\"details\":");
+            encoded.push_str(value);
+            encoded.push('}');
+        } else { encoded.push_str("null"); }
+    }
+    encoded.push(']');
+    Some(encoded)
 }
 
 impl DetailCache {
@@ -81,6 +180,13 @@ impl DetailCache {
         Some(bytes)
     }
 
+    pub fn get_ref(&mut self, key: &str, revision: &str) -> Option<&[u8]> {
+        let hit = self.rows.get(key).is_some_and(|entry| entry.revision == revision);
+        if hit { self.stats.hits = self.stats.hits.saturating_add(1); }
+        else { self.stats.misses = self.stats.misses.saturating_add(1); }
+        if hit { self.rows.get(key).map(|entry| entry.bytes.as_slice()) } else { None }
+    }
+
     pub fn remove(&mut self, key: &str) -> bool {
         if let Some(entry) = self.rows.remove(key) {
             self.stats.used_bytes = self.stats.used_bytes.saturating_sub(entry.bytes.len());
@@ -95,6 +201,7 @@ impl DetailCache {
             if !self.evict_oldest() { break; }
         }
         self.compact_order_if_needed();
+        self.release_storage();
         self.stats.budget_bytes
     }
 
@@ -102,6 +209,7 @@ impl DetailCache {
         self.rows.clear();
         self.order.clear();
         self.stats.used_bytes = 0;
+        self.release_storage();
     }
 
     pub fn stats(&self) -> CacheStats {
@@ -129,6 +237,11 @@ impl DetailCache {
         self.order = self.rows.iter().map(|(key, entry)| (key.clone(), entry.generation)).collect();
         self.order.make_contiguous().sort_by_key(|(_, generation)| *generation);
     }
+
+    fn release_storage(&mut self) {
+        self.rows.shrink_to_fit();
+        self.order.shrink_to_fit();
+    }
 }
 
 static DETAIL_CACHE: OnceLock<Mutex<DetailCache>> = OnceLock::new();
@@ -142,6 +255,7 @@ fn cache() -> MutexGuard<'static, DetailCache> {
 type JniEnv = *mut c_void;
 type JObject = *mut c_void;
 type JString = *mut c_void;
+type JByteArray = *mut c_void;
 type JChar = u16;
 
 unsafe fn jni_fn<T: Copy>(env: JniEnv, index: usize) -> T {
@@ -168,6 +282,27 @@ unsafe fn new_java_string(env: JniEnv, value: &str) -> JString {
     let utf16: Vec<u16> = value.encode_utf16().collect();
     let create: unsafe extern "system" fn(JniEnv, *const JChar, i32) -> JString = unsafe { jni_fn(env, 163) };
     unsafe { create(env, utf16.as_ptr(), utf16.len().min(i32::MAX as usize) as i32) }
+}
+
+unsafe fn read_java_byte_array(env: JniEnv, value: JByteArray) -> Option<Vec<u8>> {
+    if value.is_null() { return None; }
+    let length: unsafe extern "system" fn(JniEnv, JByteArray) -> i32 = unsafe { jni_fn(env, 171) };
+    let read: unsafe extern "system" fn(JniEnv, JByteArray, i32, i32, *mut i8) = unsafe { jni_fn(env, 200) };
+    let count = unsafe { length(env, value) };
+    if count < 0 || count as usize > MAX_BATCH_BYTES { return None; }
+    let mut bytes = vec![0u8; count as usize];
+    if count > 0 { unsafe { read(env, value, 0, count, bytes.as_mut_ptr().cast()); } }
+    Some(bytes)
+}
+
+unsafe fn new_java_byte_array(env: JniEnv, bytes: &[u8]) -> JByteArray {
+    if bytes.len() > i32::MAX as usize { return std::ptr::null_mut(); }
+    let create: unsafe extern "system" fn(JniEnv, i32) -> JByteArray = unsafe { jni_fn(env, 176) };
+    let write: unsafe extern "system" fn(JniEnv, JByteArray, i32, i32, *const i8) = unsafe { jni_fn(env, 208) };
+    let array = unsafe { create(env, bytes.len() as i32) };
+    if array.is_null() { return array; }
+    if !bytes.is_empty() { unsafe { write(env, array, 0, bytes.len() as i32, bytes.as_ptr().cast()); } }
+    array
 }
 
 fn encode_stats(stats: CacheStats) -> String {
@@ -265,9 +400,53 @@ pub extern "system" fn Java_com_cuemark_shared_RustDataCorePlugin_nativePutDetai
 #[no_mangle]
 pub extern "system" fn Java_com_cuemark_shared_RustDataCorePlugin_nativeGetDetail(env: JniEnv, _class: JObject, key: JString, revision: JString) -> JString {
     let (Some(key), Some(revision)) = (unsafe { read_java_string(env, key) }, unsafe { read_java_string(env, revision) }) else { return std::ptr::null_mut(); };
-    let Some(bytes) = cache().get(&key, &revision) else { return std::ptr::null_mut(); };
-    let Ok(value) = String::from_utf8(bytes) else { return std::ptr::null_mut(); };
-    unsafe { new_java_string(env, &value) }
+    // The JNI executor serializes cache operations, so keep the cache guard
+    // while encoding the result instead of cloning up to 4 MiB of JSON bytes.
+    let mut core = cache();
+    let Some(bytes) = core.get_ref(&key, &revision) else { return std::ptr::null_mut(); };
+    let Ok(value) = std::str::from_utf8(bytes) else { return std::ptr::null_mut(); };
+    unsafe { new_java_string(env, value) }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_cuemark_shared_RustDataCorePlugin_nativePutDetailBatch(env: JniEnv, _class: JObject, rows_json: JString) -> JString {
+    let Some(rows_json) = (unsafe { read_java_string(env, rows_json) }) else { return std::ptr::null_mut(); };
+    let encoded = put_detail_batch(&rows_json, &mut cache());
+    encoded.map(|value| unsafe { new_java_string(env, &value) }).unwrap_or(std::ptr::null_mut())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_cuemark_shared_RustDataCorePlugin_nativeGetDetailBatch(env: JniEnv, _class: JObject, rows_json: JString) -> JString {
+    let Some(rows_json) = (unsafe { read_java_string(env, rows_json) }) else { return std::ptr::null_mut(); };
+    let encoded = get_detail_batch(&rows_json, &mut cache());
+    encoded.map(|value| unsafe { new_java_string(env, &value) }).unwrap_or(std::ptr::null_mut())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_cuemark_shared_RustDataCorePlugin_nativePutDetailBatchDirect(env: JniEnv, _class: JObject, rows_json: JByteArray) -> JByteArray {
+    let Some(bytes) = (unsafe { read_java_byte_array(env, rows_json) }) else { return std::ptr::null_mut(); };
+    let Ok(rows_json) = std::str::from_utf8(&bytes) else { return std::ptr::null_mut(); };
+    let Some(encoded) = put_detail_batch_compact(rows_json, &mut cache()) else { return std::ptr::null_mut(); };
+    unsafe { new_java_byte_array(env, encoded.as_bytes()) }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_cuemark_shared_RustDataCorePlugin_nativeGetDetailBatchDirect(env: JniEnv, _class: JObject, rows_json: JByteArray) -> JByteArray {
+    let Some(bytes) = (unsafe { read_java_byte_array(env, rows_json) }) else { return std::ptr::null_mut(); };
+    let Ok(rows_json) = std::str::from_utf8(&bytes) else { return std::ptr::null_mut(); };
+    let Some(encoded) = get_detail_batch_compact(rows_json, &mut cache()) else { return std::ptr::null_mut(); };
+    unsafe { new_java_byte_array(env, encoded.as_bytes()) }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_cuemark_shared_RustDataCorePlugin_nativeRemoveDetailBatch(env: JniEnv, _class: JObject, keys_json: JString) -> JString {
+    let Some(keys_json) = (unsafe { read_java_string(env, keys_json) }) else { return std::ptr::null_mut(); };
+    if keys_json.len() > MAX_BATCH_BYTES { return std::ptr::null_mut(); }
+    let Ok(serde_json::Value::Array(keys)) = serde_json::from_str::<serde_json::Value>(&keys_json) else { return std::ptr::null_mut(); };
+    let mut core = cache();
+    let results: Vec<bool> = keys.into_iter().map(|key| key.as_str().map(|key| core.remove(key)).unwrap_or(false)).collect();
+    let Ok(encoded) = serde_json::to_string(&results) else { return std::ptr::null_mut(); };
+    unsafe { new_java_string(env, &encoded) }
 }
 
 #[no_mangle]
@@ -289,6 +468,43 @@ pub extern "system" fn Java_com_cuemark_shared_RustDataCorePlugin_nativeStats(en
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn compact_direct_batch_round_trips_tuple_frames_and_preserves_misses() {
+        let mut cache = DetailCache::new(4096);
+        let input = r#"[["a","r1",{"title":"攻殻","sections":[1,2]}],["b","r2",{"title":"B"}]]"#;
+        assert_eq!(serde_json::from_str::<Vec<bool>>(&put_detail_batch_compact(input, &mut cache).unwrap()).unwrap(), vec![true, true]);
+        let lookup = r#"[["a","r1"],["missing","r"],["b","r2"]]"#;
+        let result: serde_json::Value = serde_json::from_str(&get_detail_batch_compact(lookup, &mut cache).unwrap()).unwrap();
+        assert_eq!(result[0]["title"], "攻殻"); assert!(result[1].is_null()); assert_eq!(result[2]["title"], "B");
+        assert!(put_detail_batch_compact(r#"[["bad","r",[]]]"#, &mut cache).unwrap().contains("false"));
+        assert!(get_detail_batch_compact("{}", &mut cache).is_none());
+    }
+
+    #[test]
+    fn detail_batch_preserves_raw_json_and_reports_each_row() {
+        let input = r#"[{"key":"a","revision":"r1","details":{"sections":[{"kind":"achievements","items":[{"title":"A \"quote\"","image":"https://example.test/é.png"}]}]}},null,{"key":"large","revision":"r1","details":{}}]"#;
+        let mut cache = DetailCache::new(4096);
+        let result: Vec<bool> = serde_json::from_str(&put_detail_batch(input, &mut cache).unwrap()).unwrap();
+        assert_eq!(result, vec![true, false, true]);
+        let cached = cache.get("a", "r1").unwrap();
+        let parsed: serde_json::Value = serde_json::from_slice(&cached).unwrap();
+        assert_eq!(parsed["sections"][0]["items"][0]["title"], "A \"quote\"");
+        assert_eq!(parsed["sections"][0]["items"][0]["image"], "https://example.test/é.png");
+    }
+
+    #[test]
+    fn detail_batch_read_scans_keys_without_materializing_json_values() {
+        let mut cache = DetailCache::new(4096);
+        cache.put("episode:\"id".into(), "rev:1".into(), br#"{"sections":[{"kind":"achievements"}]}"#.to_vec());
+        let input = r#"[{"key":"episode:\"id","revision":"rev:1"},{"key":"episode:\"id","revision":"stale"},null]"#;
+        let output: serde_json::Value = serde_json::from_str(&get_detail_batch(input, &mut cache).unwrap()).unwrap();
+        assert_eq!(output[0]["key"], "episode:\"id");
+        assert_eq!(output[0]["details"]["sections"][0]["kind"], "achievements");
+        assert!(output[1].is_null());
+        assert!(output[2].is_null());
+        assert!(get_detail_batch("{}", &mut cache).is_none());
+    }
 
     #[test]
     fn transfer_sanitizer_removes_device_paths_but_keeps_portable_images() {
@@ -347,6 +563,16 @@ mod tests {
     }
 
     #[test]
+    fn borrowed_read_returns_cached_bytes_without_cloning_the_payload() {
+        let mut cache = DetailCache::new(32);
+        cache.put("show".into(), "r1".into(), b"{\"sections\":[]}".to_vec());
+        assert_eq!(cache.get_ref("show", "r1"), Some(&b"{\"sections\":[]}"[..]));
+        assert_eq!(cache.get_ref("show", "stale"), None);
+        assert_eq!(cache.stats().hits, 1);
+        assert_eq!(cache.stats().misses, 1);
+    }
+
+    #[test]
     fn rejects_oversized_entries_without_evicting_good_rows() {
         let mut cache = DetailCache::new(8);
         cache.put("kept".into(), "r1".into(), vec![1; 4]);
@@ -362,6 +588,8 @@ mod tests {
         cache.put("b".into(), "1".into(), vec![2; 4]);
         cache.set_budget(4);
         assert_eq!(cache.stats().used_bytes, 4);
+        assert!(cache.rows.capacity() <= 4);
+        assert!(cache.order.capacity() <= 4);
         cache.set_budget(0);
         assert_eq!(cache.stats().used_bytes, 0);
         assert!(!cache.put("c".into(), "1".into(), vec![3]));
@@ -385,5 +613,7 @@ mod tests {
         cache.get("missing", "r");
         cache.clear();
         assert_eq!(cache.stats(), CacheStats { budget_bytes: 8, used_bytes: 0, entries: 0, hits: 1, misses: 1, evictions: 0, rejected_oversize: 0 });
+        assert!(cache.rows.capacity() <= 1);
+        assert!(cache.order.capacity() <= 1);
     }
 }
