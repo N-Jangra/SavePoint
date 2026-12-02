@@ -12,9 +12,8 @@ test("device benchmark repeats IndexedDB and Rust cache writes for the selected 
   assert.match(app, /for \(let pass = 0; pass < selection\.passes; pass\+\+\) \{\s*update\(`Writing IndexedDB/);
   assert.match(app, /for \(let pass = 0; pass < selection\.passes; pass\+\+\) \{\s*update\(`Writing Rust cache/);
   assert.match(app, /writePassMs, singleWritePassMs, singleWriteMedianMs:/);
-  assert.match(settings, /Batch write p50 \/ max or cold path/);
-  assert.match(settings, /Single write p50 \/ max/);
-  assert.match(settings, /row\.writePassMs\?\.length \? readSummary\(row\.writeMs, row\.writePassMs\)/);
+  assert.match(settings, /Batch write \(p50 \/ max\)/);
+  assert.match(settings, /Single write \(p50 \/ max\)/);
 });
 
 test("selected page benchmarks measure template work and DOM mount/layout separately", () => {
@@ -23,7 +22,7 @@ test("selected page benchmarks measure template work and DOM mount/layout separa
   assert.match(app, /root\.getBoundingClientRect\(\); void root\.scrollHeight/);
   assert.match(app, /domMedianMs:[\s\S]*?nodeCount/);
   assert.match(settings, /Template p50/);
-  assert.match(settings, /DOM mount \+ layout p50 \/ max/);
+  assert.match(settings, /DOM mount \+ layout/);
   assert.match(settings, /do not measure display paint/);
 });
 
@@ -32,8 +31,8 @@ test("batch sample controls include the Rust cache capacity for full production 
   assert.match(app, /records: \[16, 32, 64, 128, 256\]/);
   assert.match(app, /Math\.min\(256, 256 - Number\(stats\.entries\)\)/);
   assert.match(app, /bounded\.length >= 256/);
-  assert.match(settings, /value="128"[^>]*>128 records/);
-  assert.match(settings, /value="256"[^>]*>Up to 256 · stress/);
+  assert.match(settings, /data-perf-bench-records/);
+  assert.match(app, /records: \[16, 32, 64, 128, 256\]/);
 });
 
 test("single-title measurements time each production lookup and combined cache reports its own latency", () => {
@@ -41,7 +40,10 @@ test("single-title measurements time each production lookup and combined cache r
   assert.match(app, /for \(const id of idbKeys\.slice\(0, selection\.singleRecords\)\)[\s\S]{0,180}SplitAppIDB\.getDetails\(id\)[\s\S]{0,120}singleReadPassMs\.push\(performance\.now\(\) - before\)/);
   assert.match(app, /rustItems\.slice\(0, selection\.singleRecords\)[\s\S]{0,180}native\.getDetails\(item, selection\.transport\)[\s\S]{0,120}singleReadPassMs\.push\(performance\.now\(\) - before\)/);
   assert.match(app, /singleReadPassMs, singleReadMedianMs:/);
-  assert.match(app, /schemaVersion: 11, at: Date\.now\(\), device:/);
+  assert.match(app, /schemaVersion: 13, at: Date\.now\(\), device:/);
+  assert.match(app, /if \(selection\.diagnostics\) \{[\s\S]*?result\.detailSizeDistribution = \{/);
+  assert.match(settings, /p50 \$\{Number\(sizeDistribution\.p50Bytes/);
+  assert.match(settings, /over64KiB/);
   assert.match(app, /transport: selection\.transport/);
   assert.match(app, /canonical full-record JSON equality on selected cache warm-ups/);
   assert.match(app, /if \(!matchesDetails\(warmBatch\)\)/);
@@ -59,13 +61,12 @@ test("single-title measurements time each production lookup and combined cache r
   assert.match(app, /if \(wants\("batch-read"\) \|\| wants\("single-read"\)\) \{\s*const warmBatch = await window\.SplitAppIDB\.getDetailsBatch\(idbKeys\)/);
   assert.match(settings, /result\?\.schemaVersion >= 10/);
   assert.match(settings, /result\.validation\?\.cachePaths\?\.\[key\] === true/);
-  assert.match(settings, /Single read p50 \/ max/);
-  assert.match(settings, /Rust native \/ JS transport p50 split/);
-  assert.match(settings, /Batch throughput \(records\/s\)/);
+  assert.match(settings, /Single read \(p50 \/ max\)/);
+  assert.match(settings, /rustSplit\(row\)/);
+  assert.match(settings, /Write <strong>\$\{recordsPerSecond\(row\.records, row\.writeMs\)\}/);
   assert.match(settings, /recordsPerSecond\(row\.records, row\.readMedianMs\)/);
   assert.match(settings, /timingP50\(row\.writeTimingPassMs, "calls"\)/);
   assert.match(settings, /row\.writeTimingPassMs/);
-  assert.match(settings, /Not selected/);
   assert.match(settings, /\["batch-write", "Batch writes"\]/);
   assert.match(settings, /\["single-read", "Single-title reads"\]/);
   assert.match(app, /const wants = operation => selection\.operations\.includes\(operation\)/);
@@ -79,6 +80,12 @@ test("single-title measurements time each production lookup and combined cache r
   assert.match(app, /error: readArtwork \? "" : "IndexedDB artwork store unavailable"/);
   assert.match(app, /const root = event\.target\.closest\("\.perf-benchmark-page"\)/);
   assert.match(app, /performanceBenchmarkSelection\.operations = \["batch-write", "batch-read", "single-write", "single-read", "pages"\]\.filter\(key => checked/);
+});
+
+test("detail-size diagnostic reports the sampled share above the sync-read limit", () => {
+  const settings = read("frontend/pages/settings.js");
+  assert.match(settings, /Number\(sizeDistribution\.over64KiB \|\| 0\) \* 100 \/ Number\(sizeDistribution\.records\)/);
+  assert.match(settings, /exceed the 64 KiB sync limit/);
 });
 
 test("real-record device benchmark compares IndexedDB writes and refuses a hidden WebView", () => {

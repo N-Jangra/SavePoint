@@ -30,6 +30,56 @@ const sample = [
 ];
 const pages = () => load(["pages/profile.js", "pages/games.js", "pages/library.js"]).SplitAppPages;
 
+test("changing library memory immediately reapplies the hydrated detail keep limit", () => {
+  const app = read("app.js"), match = app.match(/if \(key === "libraryMemory"\) \{([\s\S]*?)\n    \}/);
+  assert.ok(match, "library memory preference handler exists");
+  assert.match(match[1], /releaseHydratedDetails\(\)/);
+
+  const start = app.indexOf("  const rustDetailWarmIds = new Set();");
+  const end = app.indexOf("  async function getWarmRustDetails", start);
+  assert.ok(start >= 0 && end > start, "hydrated-detail retention helpers exist");
+  const prefs = { detailCacheMode: "combined", libraryMemory: "low" };
+  const runtime = new Function("prefs", "items", "page", "detailItemId", `const itemById = id => items.find(item => String(item.id) === String(id));\n${app.slice(start, end)}\nreturn { hydratedDetails, indexExistingHydratedDetails, releaseHydratedDetails };`)(
+    prefs,
+    [game("a", "A", "Playing", { cachedDetails: { sections: [] } }), game("b", "B", "Playing", { cachedDetails: { sections: [] } }), game("c", "C", "Playing", { cachedDetails: { sections: [] } })],
+    "library",
+    null
+  );
+  runtime.indexExistingHydratedDetails();
+  assert.equal(runtime.hydratedDetails.size, 1);
+  prefs.libraryMemory = "minimum";
+  runtime.releaseHydratedDetails();
+  assert.equal(runtime.hydratedDetails.size, 0);
+});
+
+test("released detail data remains available to list filters, share cards and missing-details sync", () => {
+  const app = read("app.js"), store = read("backend/idb-store.js");
+  assert.match(app, /function persistDetailListFacts\(item, details\)[\s\S]*?platforms:[\s\S]*?item\.detailsStore = true/);
+  assert.match(app, /const hasSavedMetadata = item => Boolean\(item\?\.cachedDetails \|\| item\?\.detailsStore/);
+  assert.match(app, /const stamp = Number\(item\?\.metadataFetchedAt \|\| item\?\.cachedDetails\?\.fetchedAt/);
+  assert.match(app, /const raw = item\.facts\?\.platforms \|\| item\.cachedDetails\?\.facts\?\.platforms \|\| item\.platforms/);
+  assert.match(app, /item\.facts\?\.developers \|\| item\.cachedDetails\?\.developers/);
+  assert.match(store, /getAllKeys\(\)[\s\S]*?item\.detailsStore = true/);
+  assert.match(app, /detailGalleryUrls = \[\.\.\.new Set\(\[\.\.\.\(item\.detailGalleryUrls \|\| \[\]\), \.\.\.galleryImages\]\)\]/);
+});
+
+test("profile picker keeps locally saved gallery choices after detail release", () => {
+  const app = read("app.js"), start = app.indexOf("  function persistDetailListFacts(item, details) {"), end = app.indexOf("\n  function applyEnrichedDetails", start);
+  assert.ok(start >= 0 && end > start);
+  const persistDetailListFacts = new Function("mergeFacts", `${app.slice(start, end)}; return persistDetailListFacts;`)( (previous = {}, next = {}) => ({ ...previous, ...next }) );
+  const row = game("released-gallery", "Gallery", "Playing");
+  persistDetailListFacts(row, { sections: [{ kind: "gallery", items: [{ image: "https://x/shot.jpg" }, { url: "https://x/other.jpg" }, { image: "data:image/jpeg;base64,AA==" }] }] });
+  delete row.cachedDetails;
+  const window = load(["pages/profile.js"]);
+  window.SplitAppPages["profile-cover"]({ items: [], prefs: {}, esc, isLocalImageUrlAvailable: () => true });
+  row.localImageData = { "imageUrl:https://x/shot.jpg": "data:image/jpeg;base64,AA==" };
+  const candidates = window.SplitAppPages.coverCandidates(row, "avatar");
+  assert.equal(candidates.length, 1);
+  assert.equal(candidates[0].value, "https://x/shot.jpg");
+  assert.equal(candidates[0].src, "data:image/jpeg;base64,AA==");
+  assert.deepEqual(row.detailGalleryUrls, ["https://x/shot.jpg", "https://x/other.jpg"]);
+});
+
 test("sync badge and status page share the same metadata progress snapshot", () => {
   const app = read("app.js"), page = read("pages/sync.js");
   assert.match(app, /function syncCounts\(\)[\s\S]*?percent: total \? Math\.round\(completed \/ total \* 100\) : 0/);
@@ -76,12 +126,18 @@ test("profile poster markup resolves item-local data URIs after mount instead of
   assert.match(pinned, /data-lazy-src="data:image\/jpeg;base64,/);
 });
 
-test("Discover suggestions persist for the current day and include source, category, and key state in the cache key", () => {
+test("Discover suggestions persist by source and category in IndexedDB and remain available stale offline", () => {
   const app = read("app.js");
   assert.match(app, /discoverSuggestionsStorageKey = `\$\{config\.key\}_discover_suggestions_v1`/);
-  assert.match(app, /cached\?\.key === key && cached\.day === new Date\(\)\.toDateString\(\)/);
-  assert.match(app, /\$\{sourceKey\}\|\$\{category\}\|\$\{new Date\(\)\.toDateString\(\)\}\|\$\{prefs\.apiKeys\?\.rawg \? "k" : ""\}/);
-  assert.match(app, /localStorage\.setItem\(discoverSuggestionsStorageKey, JSON\.stringify\(\{ key: cacheKey, day: new Date\(\)\.toDateString\(\), sections \}\)\)/);
+  assert.match(app, /getMetaValue\?\.\(storageKey\)/);
+  assert.match(app, /typeof window\.SplitAppIDB\?\.setMetaValue === "function"/);
+  assert.match(app, /version: 1, fetchedAt: legacyFetchedAt, sections: legacy\.sections/);
+  assert.match(app, /await window\.SplitAppIDB\.setMetaValue\(storageKey, migrated\)/);
+  assert.match(app, /function cachedDiscoverSections\(record, \{ forceRefresh = false, offline = false, now = Date\.now\(\) \} = \{\}\)/);
+  assert.match(app, /Math\.max\(0, now - fetchedAt\) < 24 \* 60 \* 60 \* 1000/);
+  assert.match(app, /return !forceRefresh && \(fresh \|\| offline\) \? record\.sections : null/);
+  assert.match(app, /Showing saved suggestions from/);
+  assert.match(app, /setMetaValue\?\.\(`discover-shelf-v1:\$\{cacheKey\}`, record\)/);
 });
 
 test("returning from Discover details preserves the query and cached result list", () => {
@@ -286,6 +342,14 @@ test("index.html loads every page script it needs", () => {
   for (const name of ["profile", "games", "library", "statistics", "statistics-detailed", "discover", "mix", "details"]) {
     assert.match(html, new RegExp(`pages/${name}\\.js`), `${name}.js is missing from index.html`);
   }
+});
+
+test("Storage reports browser persistence and origin quota instead of hiding the request result", () => {
+  const page = read("pages/settings.js"), app = read("app.js");
+  assert.match(page, /id="storage-health"[\s\S]*?Persistent storage[\s\S]*?Origin storage used \/ quota/);
+  assert.match(app, /Promise\.resolve\(window\.SplitAppIDB\?\.persistStorage\?\.\(\)\)\.then\(value => \{ storagePersistence = value \? "granted" : "not granted"/);
+  assert.match(app, /estimateStorage\?\.\(\)/);
+  assert.match(app, /health\.innerHTML = `[^`]*Origin storage used \/ quota/);
 });
 
 test("bottom bar is Games, Explore, Profile in that order", () => {

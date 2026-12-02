@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const source = fs.readFileSync("frontend/backend/app.js", "utf8");
 const start = source.indexOf("  function artworkSignatureKey(source) {");
-const end = source.indexOf("\n  async function loadItemImages(", start);
+const end = source.indexOf("\n  function loadItemImages(", start);
 const helpers = new Function(`${source.slice(start, end)}\nreturn { artworkSignatureKey, artworkSignatureVariants };`)();
 
 test("TVmaze image size variants share one local artwork identity", () => {

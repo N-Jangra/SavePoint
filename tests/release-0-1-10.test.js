@@ -216,7 +216,8 @@ test("the chosen opening animation is mirrored for the boot screen and used by i
   assert.match(html, /localStorage\.getItem\("savepoint_splash_style"\)/);
   assert.match(html, /b: "splash\/power-up\.gif", c: "splash\/button-pulse\.gif", d: "splash\/neon-draw\.gif"/);
   assert.match(html, /<video poster=/, "the opening screen plays as video");
-  assert.match(html, /if \(!off && gifs\[style\]\)/, "reduced motion keeps the plain splash");
+  assert.match(html, /if \(gifs\[style\]\)/, "the animated opening screen is chosen only for a non-default style");
+  assert.doesNotMatch(html, /\boff\b\s*=\s*false/, "no dead splash off flag");
 });
 
 test("trailers are hidden offline and older Steam games fetch them once when opened online", () => {

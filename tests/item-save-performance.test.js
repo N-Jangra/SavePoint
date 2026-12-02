@@ -8,6 +8,12 @@ const vm = require("node:vm");
 
 const source = fs.readFileSync(path.join(__dirname, "../frontend/backend/idb-store.js"), "utf8");
 
+test("relaxed durability is used only for rebuildable artwork cache transactions", () => {
+  assert.match(source, /const writeCacheTransaction[\s\S]*?durability: "relaxed"/);
+  assert.match(source, /const writeLibraryTransaction = db => \{[\s\S]*?db\.transaction\(\["items", "meta", "details"\], "readwrite"\)/);
+  assert.doesNotMatch(source, /writeLibraryTransaction[\s\S]{0,100}durability: "relaxed"/);
+});
+
 test("SavePoint fingerprints progress rows without serializing cached provider details", () => {
   const start = source.indexOf("const knownDetails = new Map()");
   const end = source.indexOf("  function open()", start);
