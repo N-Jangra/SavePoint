@@ -203,5 +203,5 @@
     const normalizedItem = id.startsWith(`${source.key}:`) ? { ...item, providerId: id.slice(source.key.length + 1) } : item;
     return loaders[source.key](normalizedItem, settings);
   };
-  window.SplitAppDetailController = Object.freeze({ appKey, load });
+  window.SplitAppDetailController = Object.freeze({ load });
 })();

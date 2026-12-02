@@ -17,8 +17,28 @@ test("direct Android Rust batches pass UTF-8 byte arrays through JNI without Jav
   assert.match(direct, /operation == 3 \? inflateDirectBatch\(body\) : body/);
   assert.match(direct, /operation == 4 && resultBytes != null[\s\S]*?deflateDirectBatch\(resultBytes\)/);
   assert.match(direct, /compressedResponse \? requestId \| 0x80000000 : requestId/);
-  assert.doesNotMatch(direct, /new String\(body, StandardCharsets\.UTF_8\)/);
+  assert.match(direct, /nativePutDetailBatchDirect\(operation == 3 \? inflateDirectBatch\(body\) : body\)/);
   assert.match(direct, /resultBytes == null\) resultBytes = "\{\\"error\\":\\"Direct Rust batch operation is unavailable\\"\}"/);
+});
+
+test("single-record direct Rust frames use tuple-free payloads and reject stale revisions", async () => {
+  const rows = new Map(), encoder = new TextEncoder(), decoder = new TextDecoder();
+  const direct = { postMessage(buffer) {
+    const frame = new Uint8Array(buffer), view = new DataView(buffer), id = view.getUint32(0, true), operation = frame[4];
+    const row = JSON.parse(decoder.decode(frame.subarray(5)));
+    let body;
+    if (operation === 5) { assert.equal(row.length, 3); rows.set(row[0], { revision: row[1], details: row[2] }); body = "true"; }
+    else { assert.equal(operation, 6); assert.equal(row.length, 2); const cached = rows.get(row[0]); body = JSON.stringify(cached?.revision === row[1] ? cached.details : null); }
+    const payload = encoder.encode(body), response = new Uint8Array(12 + payload.length), responseView = new DataView(response.buffer);
+    responseView.setUint32(0, id, true); responseView.setFloat64(4, 0, true); response.set(payload, 12);
+    queueMicrotask(() => direct.onmessage({ data: response.buffer }));
+  } };
+  const plugin = { getDetail: async () => ({ available: true, hit: false }), putDetail: async () => ({ available: true, cached: false }) };
+  const cache = createAdapter(plugin, direct), item = { id: "one", metadataFetchedAt: 5, updatedAt: 2 }, details = { sections: [{ title: "One" }] };
+  assert.equal(await cache.putDetails(item, details), true);
+  assert.deepEqual(JSON.parse(JSON.stringify(await cache.getDetails(item))), details);
+  assert.equal(await cache.getDetails({ ...item, metadataFetchedAt: 6 }), null);
+  assert.equal(cache.getDiagnostics().directReads, 2);
 });
 
 test("Rust detail cache round-trips Unicode JSON using a stable revision", async () => {
@@ -161,9 +181,9 @@ test("automatic single-title Rust operations prefer direct transport and retain 
   const rows = new Map(), decoder = new TextDecoder(), encoder = new TextEncoder();
   const direct = { postMessage(buffer) {
     const frame = new Uint8Array(buffer), view = new DataView(buffer), id = view.getUint32(0, true), operation = frame[4], input = JSON.parse(decoder.decode(frame.subarray(5)));
-    const output = operation === 1
-      ? (input.forEach(([key, revision, details]) => rows.set(key, { revision, details })), JSON.stringify(input.map(() => true)))
-      : JSON.stringify(input.map(([key, revision]) => { const row = rows.get(key); return row?.revision === revision ? row.details : null; }));
+    let output;
+    if (operation === 5) { rows.set(input[0], { revision: input[1], details: input[2] }); output = "true"; }
+    else { assert.equal(operation, 6); const row = rows.get(input[0]); output = JSON.stringify(row?.revision === input[1] ? row.details : null); }
     const body = encoder.encode(output), response = new Uint8Array(12 + body.length), reply = new DataView(response.buffer);
     reply.setUint32(0, id, true); reply.setFloat64(4, 1, true); response.set(body, 12);
     queueMicrotask(() => direct.onmessage({ data: response.buffer }));
@@ -172,6 +192,8 @@ test("automatic single-title Rust operations prefer direct transport and retain 
   const cache = createAdapter(plugin, direct), item = { id: "single", updatedAt: 7, metadataFetchedAt: 9 }, details = { title: "Direct", sections: [] };
   assert.equal(await cache.putDetails(item, details), true);
   assert.deepEqual(JSON.parse(JSON.stringify(await cache.getDetails(item))), details);
+  assert.equal(cache.getDiagnostics().lastRead, "direct");
+  assert.equal(cache.getDiagnostics().directReads, 1);
 });
 
 test("native cache failure and non-object values safely fall back", async () => {
@@ -265,11 +287,11 @@ test("restore patches are planned in Rust batches and retain the bounded JavaScr
 test("detail screens skip cold Rust misses and avoid rewriting warm cache hits", () => {
   const app = fs.readFileSync("frontend/app.js", "utf8");
   const warmRead = app.slice(app.indexOf("async function getWarmRustDetails"), app.indexOf("async function cacheRustDetails"));
-  assert.match(warmRead, /!rustDetailWarmIds\.has\(id\)\) return null/);
+  assert.match(warmRead, /if \(!rustDetailWarmIds\.has\(id\)\) \{ recordDetailBypass\("not-warm"\); return null; \}/);
   assert.ok(warmRead.indexOf("rustDetailWarmIds.has(id)") < warmRead.indexOf("SplitAppRustDataCore?.getDetails"));
   const load = app.slice(app.indexOf("async function loadDetails({ force = false } = {})"), app.indexOf("function toggleEpisodeWatched"));
   assert.ok(load.indexOf("getWarmRustDetails(item)") < load.indexOf("SplitAppIDB?.getDetails"));
-  assert.match(load, /cacheRustDetails\(item, cached\)/);
+  assert.match(load, /scheduleRustDetailRefill\(item, cached\)/);
   const backend = fs.readFileSync("frontend/backend/app.js", "utf8");
   assert.match(backend, /getImagesBySignature/);
   assert.match(backend, /imageUrl:\$\{ref\.candidate\.source\}/);

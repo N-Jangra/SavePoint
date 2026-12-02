@@ -56,7 +56,6 @@
     return v.trimEnd() + "…";
   };
 
-  const blobOf = (canvas, q) => new Promise(r => canvas.toBlob(r, "image/jpeg", q));
   async function coverJpeg(img) {
     const k = perf.scale(), c = document.createElement("canvas"); c.width = Math.round(84 * k); c.height = Math.round(114 * k);
     const ctx = perf.ctx2d(c);

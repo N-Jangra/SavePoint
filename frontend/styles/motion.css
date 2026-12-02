@@ -14,7 +14,7 @@
 body[data-nav-dir] #page-content.page-route-enter{animation:sp-in-fwd calc(var(--speed,180ms) * 1.15) var(--ease-out) both}
 
 /* gentle stagger for the first few cards only */
-#page-content.page-route-enter .item-card,#page-content.page-route-enter .discover-card,#page-content.page-route-enter .settings-section{animation:none}
+#page-content.page-route-enter .item-card,#page-content.page-route-enter .settings-section {animation:none}
 
 /* ---- Sheets, dialogs, backdrops ---- */
 .choice-dialog[open]{animation:sp-sheet-up calc(var(--speed,180ms) * 1.9) var(--ease-spring) both}
@@ -24,9 +24,9 @@ dialog::backdrop{animation:sp-fade calc(var(--speed,180ms) * 1.4) ease both}
 @media(min-width:768px){.choice-dialog[open],dialog.ios-action-sheet[open]{animation-name:sp-pop}}
 
 /* ---- Micro-interactions ---- */
-.floating-add-button:not([hidden]){animation:sp-fab calc(var(--speed,180ms) * 2) var(--ease-spring) both}
+
 .button,.ios-pill,.icon-button,.nav-button,.sidebar-nav-button,.card-menu-button,.icon-picker-option,.entry-status-option{transition:transform calc(var(--speed,180ms) * .7) var(--ease-out),background-color var(--speed,180ms) ease,color var(--speed,180ms) ease,box-shadow var(--speed,180ms) ease}
-.button:active,.ios-pill:active,.icon-button:active,.nav-button:active,.sidebar-nav-button:active,.floating-add-button:active,.card-menu-button:active,.entry-status-option:active{transform:scale(.95)}
+.button:active,.ios-pill:active,.icon-button:active,.nav-button:active,.sidebar-nav-button:active,.card-menu-button:active,.entry-status-option:active {transform:scale(.95)}
 .item-card{transition:transform calc(var(--speed,180ms) * .7) var(--ease-out)}
 .dashboard-card-enter{animation:sp-dashboard-enter 360ms cubic-bezier(.2,.75,.25,1) both;animation-delay:calc(var(--dashboard-enter-order,0) * 34ms);will-change:opacity,transform}
 @keyframes sp-dashboard-enter{from{opacity:0;transform:translate3d(0,12px,0) scale(.99)}to{opacity:1;transform:translate3d(0,0,0) scale(1)}}
@@ -34,15 +34,15 @@ dialog::backdrop{animation:sp-fade calc(var(--speed,180ms) * 1.4) ease both}
 body[data-reduce-motion=true] .dashboard-card-enter{animation:none;will-change:auto}
 .item-card:active{transform:scale(.985)}
 .nav-button.active .nav-icon{animation:sp-fab calc(var(--speed,180ms) * 1.6) var(--ease-spring) both}
-.progress-line span,.bar-track span{transition:width calc(var(--speed,180ms) * 2.4) var(--ease-out)}
+.progress-line span {transition:width calc(var(--speed,180ms) * 2.4) var(--ease-out)}
 .toast{transition:transform calc(var(--speed,180ms) * 1.4) var(--ease-spring),opacity var(--speed,180ms) ease}
 
 /* Keep long-page scroll geometry stable while artwork and groups enter view. */
-.item-card,.discover-card{contain:layout style}
+.item-card {contain:layout style}
 
 /* On touch devices, keep sticky surfaces cheap to composite during a fling. */
 @media (pointer:coarse) {
-  .topbar,.bottom-bar,.detail-page-heading,.settings-subpage-heading,.timeline-filters {
+  .topbar,.bottom-bar,.detail-page-heading,.settings-subpage-heading {
     -webkit-backdrop-filter:none!important;
     backdrop-filter:none!important;
   }
@@ -53,8 +53,8 @@ html[data-lowend=true]{--speed:min(var(--speed,180ms),120ms)}
 html[data-lowend=true] *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 html[data-lowend=true] .item-card,html[data-lowend=true] .ios-card,html[data-lowend=true] .detail-section,html[data-lowend=true] .detail-hero{box-shadow:none!important}
 html[data-lowend=true] .topbar,html[data-lowend=true] .bottom-bar,html[data-lowend=true] .detail-page-heading,html[data-lowend=true] .add-entry-heading,html[data-lowend=true] .choice-dialog-header,html[data-lowend=true] .app-sidebar{background:var(--surface)!important}
-html[data-lowend=true] #page-content.page-route-enter .item-card,html[data-lowend=true] #page-content.page-route-enter .discover-card,html[data-lowend=true] #page-content.page-route-enter .settings-section{animation:none}
-html[data-lowend=true] .floating-add-button,html[data-lowend=true] .nav-button.active .nav-icon{animation:none}
+html[data-lowend=true] #page-content.page-route-enter .item-card,html[data-lowend=true] #page-content.page-route-enter .settings-section {animation:none}
+html[data-lowend=true] .nav-button.active .nav-icon {animation:none}
 html[data-lowend=true] .ios-hero-bg::after{backdrop-filter:none}
 
 /* ---- Reduce motion / Animation speed Off ---- */
@@ -87,7 +87,6 @@ body[data-nav-bounce=false] .nav-button.active .nav-icon{animation:none}
 body[data-progress-anim=false] :is(.progress-line span,.bar-track span){transition:none}
 body[data-shimmer=false] :is(.discover-suggest-loading span,[class*=skeleton],[class*=shimmer]){animation:none}
 
-
 /* ---- Android / touch smoothness ---- */
 /* No 300ms double-tap wait and no grey flash on tap. */
 a,button,[role=button],input,select,label,summary,.item-card{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
@@ -107,7 +106,7 @@ dialog,.setting-picker-list,.import-preview-list ul{overscroll-behavior:contain}
 html[data-lowend=true] dialog::backdrop{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 html[data-lowend=true] body[data-nav-dir] #page-content.page-route-enter{animation-name:sp-fade;animation-duration:110ms}
 html[data-lowend=true] .sync-fab::after,html[data-lowend=true] .sync-fab{animation:none!important}
-html[data-lowend=true] .progress-line span,html[data-lowend=true] .bar-track span,html[data-lowend=true] .import-progress-track span{transition:none}
+html[data-lowend=true] .progress-line span,html[data-lowend=true] .import-progress-track span {transition:none}
 html[data-lowend=true] .item-card{transition:none}
 html[data-lowend=true] .choice-dialog[open],html[data-lowend=true] dialog.ios-action-sheet[open]{animation-duration:150ms}
 /* Weakest tier: no decorative motion at all, and no off-screen paint work. */
@@ -116,4 +115,4 @@ html[data-perf=low] .ptr-bubble,html[data-perf=low] .toast{transition-duration:.
 html[data-perf=low] .sync-fab::after{display:none}
 
 /* Statistics lists can hold every game: skip layout and paint for rows that are off-screen. */
-.stats-playtime-row,.stats-game-row,.stats-rated-entry,.stats-unrated-entry,.stats-activity-entry,.stats-genre-row{content-visibility:auto;contain-intrinsic-size:auto 62px}
+.stats-game-row,.stats-rated-entry,.stats-unrated-entry,.stats-activity-entry,.stats-genre-row {content-visibility:auto;contain-intrinsic-size:auto 62px}

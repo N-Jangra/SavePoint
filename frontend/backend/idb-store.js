@@ -2,8 +2,17 @@
 // so a save touches only changed games instead of rewriting one huge JSON blob
 // into localStorage (5 MB cap, synchronous, blocks the UI thread).
 (root => {
-  const DB_NAME = "savepoint_library", VERSION = 6;
+  const DB_NAME = "savepoint_library", VERSION = 7;
   let dbPromise = null;
+  // Relaxed durability is reserved for rebuildable artwork caches. Library
+  // rows, details, preferences and history keep IndexedDB's default durability.
+  const writeCacheTransaction = (db, storeName) => {
+    try { return db.transaction(storeName, "readwrite", { durability: "relaxed" }); }
+    catch (_) { return db.transaction(storeName, "readwrite"); }
+  };
+  const writeLibraryTransaction = db => {
+    return db.transaction(["items", "meta", "details"], "readwrite");
+  };
   // Keep compact signatures instead of a second full JSON copy of every game.
   // With 10k records the old cache duplicated the complete library in JS heap.
   const known = new Map(); // id -> game-row fingerprint (provider details are tracked by identity below)
@@ -63,7 +72,7 @@
         if (!thumbs.indexNames.contains("at")) {
           thumbs.createIndex("at", "at");
           // Existing v2 artwork has no age field, so an index upgrade alone
-          // would leave those rows invisible to trimThumbs forever.
+          // would leave those rows without an age for any future age-based cleanup.
           const cursorRequest = thumbs.openCursor();
           cursorRequest.onsuccess = () => {
             const cursor = cursorRequest.result;
@@ -78,6 +87,10 @@
         // still images must not be evicted by its bounded thumbnail cache.
         const images = db.objectStoreNames.contains("images") ? request.transaction.objectStore("images") : db.createObjectStore("images", { keyPath: "key" });
         if (!images.indexNames.contains("sig")) images.createIndex("sig", "sig", { unique: false });
+        if (!db.objectStoreNames.contains("discover-art")) {
+          const discoverArt = db.createObjectStore("discover-art", { keyPath: "key" });
+          discoverArt.createIndex("at", "at", { unique: false });
+        }
       };
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
@@ -113,6 +126,14 @@
         rows.forEach((row, index) => { if (row?.value) batch[index].cachedDetails = row.value; });
         if (offset + batchSize < items.length) await new Promise(resolve => setTimeout(resolve, 0));
       }
+    } else if (items.length) {
+      // Read detail IDs without hydrating payloads. This gives sync scopes an
+      // accurate saved-details bit for older rows that predate metadataFetchedAt.
+      const presenceTx = db.transaction("details", "readonly"), presenceDone = done(presenceTx);
+      const ids = await result(presenceTx.objectStore("details").getAllKeys());
+      await presenceDone;
+      const present = new Set(ids.map(String));
+      items.forEach(item => { if (present.has(String(item.id))) item.detailsStore = true; });
     }
     known.clear(); knownDetails.clear();
     items.forEach(item => {
@@ -145,7 +166,7 @@
     const metaSnapshot = signature({ history, preferences });
     if (!writes.length && !removed.length && metaSnapshot === knownMetaSignature) return;
     const db = await open();
-    const tx = db.transaction(["items", "meta", "details"], "readwrite");
+    const tx = writeLibraryTransaction(db);
     const store = tx.objectStore("items"), detailStore = tx.objectStore("details");
     writes.forEach(({ id, compact, cachedDetails, metadataChanged, detailsChanged }) => {
       if (metadataChanged) store.put({ ...compact, id });
@@ -183,7 +204,7 @@
     const metaSnapshot = signature({ history, preferences });
     if (!writes.length && !removed.length && metaSnapshot === knownMetaSignature) return;
     const db = await open();
-    const tx = db.transaction(["items", "meta", "details"], "readwrite");
+    const tx = writeLibraryTransaction(db);
     const store = tx.objectStore("items"), detailStore = tx.objectStore("details");
     writes.forEach(({ id, compact, cachedDetails, details, metadataChanged, detailsChanged }) => {
       if (metadataChanged) store.put({ ...compact, id });
@@ -212,14 +233,39 @@
     rows.forEach((row, index) => { if (row?.blob && row.sig === entries[index][1]) hits.push([row.key, row.blob]); });
     return hits;
   }
+  async function getDiscoverArt(entries = []) {
+    if (!entries.length) return [];
+    const db = await open(), tx = db.transaction("discover-art", "readonly"), store = tx.objectStore("discover-art"), finished = done(tx);
+    const rows = await Promise.all(entries.map(([key]) => result(store.get(String(key))).catch(() => null)));
+    await finished;
+    return rows.flatMap((row, index) => row?.blob && row.sig === entries[index][1] ? [[row.key, row.blob]] : []);
+  }
+  async function trimDiscoverArt(maxEntries = 256, maxBytes = 48 * 1024 * 1024) {
+    const db = await open(), scan = db.transaction("discover-art", "readonly"), scanDone = done(scan), index = scan.objectStore("discover-art").index("at");
+    let count = 0, bytes = 0;
+    await new Promise((resolve, reject) => { const request = index.openCursor(); request.onerror = () => reject(request.error); request.onsuccess = () => { const cursor = request.result; if (!cursor) { resolve(); return; } count++; bytes += Number(cursor.value?.size) || Number(cursor.value?.blob?.size) || 0; cursor.continue(); }; });
+    await scanDone;
+    if (count <= maxEntries && bytes <= maxBytes) return;
+    const tx = db.transaction("discover-art", "readwrite"), store = tx.objectStore("discover-art"), trimIndex = store.index("at"), finished = done(tx);
+    await new Promise((resolve, reject) => { const request = trimIndex.openCursor(); request.onerror = () => reject(request.error); request.onsuccess = () => { const cursor = request.result; if (!cursor || (count <= maxEntries && bytes <= maxBytes)) { resolve(); return; } count--; bytes -= Number(cursor.value?.size) || Number(cursor.value?.blob?.size) || 0; cursor.delete(); cursor.continue(); }; });
+    await finished;
+  }
+  async function putDiscoverArt(entries = []) {
+    entries = entries.filter(entry => Array.isArray(entry) && entry.length >= 3 && entry[0] != null && typeof Blob !== "undefined" && entry[2] instanceof Blob);
+    if (!entries.length) return;
+    const db = await open(), tx = writeCacheTransaction(db, "discover-art"), store = tx.objectStore("discover-art"), finished = done(tx), at = Date.now();
+    entries.forEach(([key, sig, blob]) => store.put({ key: String(key), sig: String(sig), blob, size: blob.size, at }));
+    await finished;
+    await trimDiscoverArt();
+  }
   async function putThumbs(entries) {
     if (!entries.length) return;
     const db = await open();
-    const tx = db.transaction("thumbs", "readwrite");
+    const tx = writeCacheTransaction(db, "thumbs");
     const store = tx.objectStore("thumbs");
     const finished = done(tx);
     const at = Date.now();
-    entries.forEach(([key, sig, blob]) => store.put({ key, sig, blob, at }));
+    entries.forEach(([key, sig, blob, metadata = {}]) => store.put({ key, sig, blob, persisted: Boolean(metadata?.persisted), at }));
     await finished;
   }
   // Which artwork is already cached ([[key, sig]]), so background fill only touches what is missing.
@@ -236,24 +282,6 @@
       };
       request.onerror = () => reject(request.error);
     });
-  }
-  async function trimThumbs(maxEntries = 0) {
-    const max = Math.max(0, Number(maxEntries) || 0);
-    if (!max) return 0;
-    const db = await open(), tx = db.transaction("thumbs", "readwrite"), store = tx.objectStore("thumbs");
-    let count = await result(store.count()), removed = 0;
-    if (count <= max) { await done(tx); return removed; }
-    await new Promise((resolve, reject) => {
-      const request = store.index("at").openCursor();
-      request.onsuccess = () => {
-        const cursor = request.result;
-        if (!cursor || count <= max) { resolve(); return; }
-        cursor.delete(); count--; removed++; cursor.continue();
-      };
-      request.onerror = () => reject(request.error);
-    });
-    await done(tx);
-    return removed;
   }
   async function clearThumbs() {
     const db = await open(), tx = db.transaction("thumbs", "readwrite");
@@ -285,7 +313,7 @@
   async function putImages(entries) {
     if (!entries.length) return;
     const db = await open(), tx = db.transaction("images", "readwrite"), store = tx.objectStore("images"), at = Date.now(), finished = done(tx);
-    entries.forEach(([key, sig, blob]) => store.put({ key, sig, blob, at }));
+    entries.forEach(([key, sig, blob, metadata = {}]) => store.put({ key, sig, blob, persisted: Boolean(metadata?.persisted), at }));
     await finished;
   }
   async function clearImages() {
@@ -323,7 +351,7 @@
     return ids.length;
   }
 
-  const core = Object.freeze({ open, loadAll, save, saveSome, getThumbs, putThumbs, listThumbKeys, trimThumbs, clearThumbs, getImages, getImagesBySignature, putImages, clearImages, getDetails, getDetailsBatch, putDetailsBatch, removeDetailsBatch });
+  const core = Object.freeze({ open, loadAll, save, saveSome, getThumbs, putThumbs, getDiscoverArt, putDiscoverArt, trimDiscoverArt, listThumbKeys, clearThumbs, getImages, getImagesBySignature, putImages, clearImages, getDetails, getDetailsBatch, putDetailsBatch, removeDetailsBatch });
   root.SplitAppIDBCore = core;
   if (typeof window === "undefined") return; // inside the data worker: expose the core only
 
@@ -376,8 +404,9 @@
     saveSome: data => call("saveSome", data),
     getThumbs: entries => call("getThumbs", entries),
     putThumbs: entries => call("putThumbs", entries),
+    getDiscoverArt: entries => call("getDiscoverArt", entries),
+    putDiscoverArt: entries => call("putDiscoverArt", entries),
     listThumbKeys: () => call("listThumbKeys"),
-    trimThumbs: max => call("trimThumbs", max),
     clearThumbs: () => call("clearThumbs"),
     getImages: entries => call("getImages", entries),
     getImagesBySignature: signatures => call("getImagesBySignature", signatures),

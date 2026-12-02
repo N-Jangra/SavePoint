@@ -1,8 +1,42 @@
 # SavePoint storage
 
+Selected-folder artwork is the rebuildable source for files whose IndexedDB
+blobs are absent. Local-only repair preserves unreferenced files; a full sync
+prunes old artwork only after it writes a complete, non-empty replacement set.
+When an item's stored file references are incomplete, detail loading reconstructs
+them from the stable `.thumbnail` and `.image-N` filenames.
+
 ## Native detail cache
 
 On ARM64 Android, the optional Rust data core keeps a small FIFO cache of serialized detail records used after the WebView releases them from memory. Cache hits do not update eviction order; IndexedDB remains durable and authoritative. Each entry is tied to a detail revision, so stale data becomes a miss. JavaScript continues to own network fetches, IndexedDB transactions, and recovery. Browser builds, unsupported ABIs, cache misses, and native errors use the IndexedDB path. Image Blobs do not cross JNI. The cache follows Library memory mode (Automatic up to 8 MiB, Low 3 MiB, Minimum 1 MiB, Off 0), with 4 MiB per-record and 16 MiB total hard caps. Source and build commands are in [rust-data-core](../rust-data-core/README.md).
+
+In Rust and combined modes, SavePoint releases hydrated provider details from JavaScript memory according to the Library memory setting. Row facts and a URL-only `detailGalleryUrls` projection stay on the item so list metadata and profile art choices survive release; full detail sections are reloaded from Rust or IndexedDB when the Details page opens again.
+
+## Artwork cache and folder pack
+
+SavePoint stores artwork Blobs in IndexedDB and can mirror them into per-game
+`art.pack` files in the selected folder (the pack index is stored by Android as `art.index.json`; lookups accept both names). Artwork trim is persisted-only: it
+removes rows only when `persisted` is true, which is set after pack verification
+or a successful pack refill. Replacing a cache row resets that marker unless
+the new bytes have just been verified in the pack. With no selected folder,
+normal cache writes remain unpersisted and are not removed by app-level artwork
+trim. This does not prevent the browser or WebView from evicting origin storage;
+Settings reports its persistence grant and usage estimate for that reason.
+Legacy `.image-*` files remain available during pack migration until native
+device verification is complete. Migration also repairs missing or
+signature-mismatched keys in a partial existing pack. Native migration reads
+each legacy image with a 16 MiB cap, appends in batches capped at 4 MiB of image
+bytes, and only reports verified key/signature pairs. Current folder sync also writes legacy image
+files for prior-version compatibility, so the pack has not yet reduced total
+production write-call count.
+During lazy migration, only native-verified pack key/signature pairs become
+eligible, and persisted IndexedDB Blobs are read back from those pack records
+rather than copied from possibly stale cache or legacy-file bytes.
+
+The SPK1 native writer skips unchanged records and verifies the latest stored
+signature and checksum for every requested key. Replacements compact through a
+verified temporary pack; `art.pack.previous` is retained until the rewritten
+index is read back and checked.
 
 ## Cover backfill
 
@@ -24,7 +58,7 @@ The app state is `{ items, history, preferences }`. Games are stored in **Indexe
 
 - **Browser preview:** IndexedDB is the state store; the localStorage mirror holds preferences and history for fast startup. Saves are scoped (only changed games are written) and run in a data worker.
 - **Startup:** the library is shown straight from IndexedDB; the folder database and encrypted store are reconciled in the background, and changes made while that runs win. The folder snapshot is rewritten only when it is behind the device.
-- **Artwork:** covers load from the IndexedDB cache, then online, and the saved folder only fills the cache in the background.
+- **Artwork:** covers and detail images load from the IndexedDB cache, then the selected folder can refill missing entries before online fallback. Background warming reads saved details one title at a time, consolidates folder mirroring and yields while a Details page is open. Deferred image URLs stay alive until their lazy-loaded images activate. On RMX3242, Assassin's Creed II loaded all six screenshots offline after its IndexedDB image and thumbnail caches were cleared; full-library coverage remains pending.
 - **Export:** Settings → Backups → Export writes Android backups through the system Save as screen (backup-before-destructive saves quietly into the configured backup folder). Browser exports load each game's saved artwork through the IndexedDB image cache and stream JSON entries into the browser Save File picker when available; other browsers download the generated JSON. JSON, TXT and CSV exports can include or omit ratings; written reviews and notes are excluded from SavePoint exports. Artwork remains stored in IndexedDB and is embedded into JSON backup entries when available.
 - **Android:** `frontend/backend/app.js` still writes the full state to localStorage as a compatibility mirror. When the `EncryptedStore` plugin is available, it stores each item as an individually encrypted native record and stores history/preferences together as encrypted metadata. The same encrypted values are mirrored atomically into app-specific external files. On load, the internal native store is preferred; if it has no item records, the app reads the external mirror. Native history/preferences merge over mirror values.
 - **Android folder database:** SavePoint opens directly from its app-private local store, so the library remains usable if no shared folder has been selected yet. A shared Storage Access Framework folder can be selected in Settings → Backups; its permission is remembered in Android preferences and its URI in localStorage. Once selected, the folder contains `<app-key>_database.json` and `<app-key>-db/database.json`, each with `{ items, history, preferences }`. The in-folder database takes precedence on startup, then the root compatibility database, so the same folder can restore the library after reinstalling. If neither database exists, SavePoint can rebuild the collection from `<app-key>-db/games/<item-id>/index.json` records. A dated `<app-key>-backup-YYYY-MM-DD.json` export can also initialize the database when the main files are absent. If a previously selected folder becomes unavailable, startup asks the user to choose it again rather than silently switching away from that folder's data.
@@ -79,3 +113,15 @@ Both pages also have **From** and **To** date pickers (inclusive, whole days) th
 - API keys are entered only on a source's options page (`#settings/source-options?id=<source>`); the Metadata Sources list no longer shows key fields.
 - Hidden profile sections are stored in `localStorage` as `savepoint_profile_hidden_sections` (an array of section keys); they are excluded from the profile page but stay in the reorder sheet.
 - Quick Setup keeps a per-session cache of HowLongToBeat search results and cancels the previous request when you keep typing.
+
+## Artwork storage settings
+
+Settings → Storage → Artwork storage controls how artwork is kept in the selected folder. **Artwork files**: *Images and packs* (default), *Images only* (no packs) or *Packs only* (no new gallery image files; the poster thumbnail stays a file). **Stored image size**: 500, 800, 1000 or 1280 px for backdrops, screenshots and gallery pictures (posters stay 500 px). Switching deletes nothing and sizes apply to artwork saved from now on. Folder Sync Delay defaults to 5 seconds.
+
+## Artwork folder check
+
+Settings → Storage → Artwork folder → "Check artwork folder" lists the title folders and reports how many titles have a pack, picture files only, only a poster thumbnail or nothing, how much space each kind uses, a per-category breakdown and the five largest titles. It only lists folders and file sizes; it never writes or deletes.
+
+## Artwork pack backfill
+
+Settings → Storage → Artwork packs → "Build artwork packs" builds `art.pack` for every game folder from its existing picture files (`SplitAppBackend.backfillArtPacks`). It never deletes picture files, skips games whose pack is already complete, pauses while the app is hidden, while you scroll or tap and during a metadata sync, and also runs once automatically when the app is idle. It does nothing in Images only mode.

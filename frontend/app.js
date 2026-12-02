@@ -5,7 +5,8 @@
   // Keep the WebView origin's IndexedDB outside best-effort cache eviction
   // where Android/Chromium supports persistent storage. A portable backup is
   // still the recovery path if the app is uninstalled or storage is cleared.
-  window.SplitAppIDB?.persistStorage?.().catch(() => {});
+  let storagePersistence = "checking";
+  const storagePersistenceReady = Promise.resolve(window.SplitAppIDB?.persistStorage?.()).then(value => { storagePersistence = value ? "granted" : "not granted"; }).catch(() => { storagePersistence = "unavailable"; });
   const nativeAndroid = Boolean(window.Capacitor?.isNativePlatform?.() && window.Capacitor?.getPlatform?.() === "android");
   const dashboardPageSize = nativeAndroid ? 8 : 12;
   // Android resizes the WebView when its soft keyboard opens. Track the closed
@@ -46,15 +47,15 @@
   const navKeys = navItems.map(item => item.key);
   const prefsDefaults = {
     splashStyle: "a", splashSize: 100, splashName: null,
-    theme: "system", textSize: "normal", dateFormat: "auto", iconStyle: "inline", imageStorage: "all", libraryMemory: "auto", detailCacheMode: "javascript", favoritesOnly: false, reduceMotion: false, animationSpeed: "normal", animationCustom: 100, animationEasing: "smooth", pageTransition: "rise", cardEntrance: "none", animationStagger: false, sheetAnimation: "slide", pressEffect: "shrink", hoverLift: false, navBounce: true, progressAnimation: true, skeletonShimmer: true, font: "system", mainColor: "#6355f8", categoryColors: {},
+    theme: "system", textSize: "normal", dateFormat: "auto", iconStyle: "inline", imageStorage: "all", artworkFormat: "both", artworkMaxEdge: 500, libraryMemory: "auto", detailCacheMode: "javascript", favoritesOnly: false, reduceMotion: false, animationSpeed: "normal", animationCustom: 100, animationEasing: "smooth", pageTransition: "rise", cardEntrance: "none", animationStagger: false, sheetAnimation: "slide", pressEffect: "shrink", hoverLift: false, navBounce: true, progressAnimation: true, skeletonShimmer: true, font: "system", mainColor: "#6355f8", categoryColors: {},
     showSidebar: true, showScrollbars: false, bottomBarStyle: "icon-color", bottomBarCorners: "sharp", bottomBarLabels: "icons-only", bottomBarBackground: "solid", bottomBarTransparency: 100, bottomBarLayout: "spread", navIcons: { games: "gamepad-2", discover: "compass", profile: "user-round" },
     navLayoutVersion: 4, navBar: { order: ["games", "discover", "profile"], visible: { games: true, discover: true, profile: true } },
     metadataSourceOrder: ["howlongtobeat", "steamdb", "igdb", "rawg", "freetogame"], customSources: [],
     dashboardView: "list", dashboardDefaultCategory: "remember", dashboardDefaultPlatform: "all", dashboardPlatformFilter: "all", cardCorners: "rounded", dashboardDensity: "comfortable", dashboardGroupBy: "status", dashboardSort: "alphabetical-asc", dashboardStatusFilter: "all", dashboardRowActions: "menu", oneHandedMode: "off", tabletTwoColumn: true, showThumbnails: true, showRatings: true, showProgress: true, ratingFormat: "5-stars",
     automaticCompletion: "automatic", defaultStatus: "", progressIncrement: 1, humanReadableStats: false, currencyDisplay: "USD", usdToInrRate: 94.8,
-    backupSchedule: "daily", backupRetention: 10, backupBeforeDestructive: true, pauseSyncInBackground: true, backupIncludeRatings: true, folderSyncDelay: 30, restorePreview: true,
+    backupSchedule: "daily", backupRetention: 10, backupBeforeDestructive: true, pauseSyncInBackground: true, backupIncludeRatings: true, folderSyncDelay: 5, restorePreview: true,
     metadataMode: "online", metadataSources: { freetogame: true, steamdb: true, howlongtobeat: true, rawg: false, igdb: false }, metadataRefreshInterval: "weekly", metadataRetryLimit: 3, syncScope: "needed", syncRetries: 1, syncRetryDelay: 3, syncAutoRetry: true, syncTimeout: 20, syncRequestDelay: 0, syncMaxSources: 0, offlineFallback: "cached", metadataSyncFrequency: "immediate", metadataWorkers: 5, thumbnailCleanup: "weekly", metadataThumbnails: true, thumbnailSize: "medium", thumbnailQuality: "balanced",
-    imageCacheMaxEntries: 250, storageWarningLimitMb: 500, backupStorageLimitMb: 1000, backgroundBackups: false,
+    imageCacheMaxEntries: 0, storageWarningLimitMb: 500, backupStorageLimitMb: 1000, backgroundBackups: false,
     apiKeys: {}, sourceOptions: {},
     profileCoverSource: "all", profileCoverMode: "random", profileCoverInterval: "visit", profileAvatarSource: "custom", profileAvatarMode: "random", profileAvatarInterval: "visit", profileAvatarPinned: "", profileCoverPinned: "", profileAvatarPinnedImage: "", profileCoverPinnedImage: ""
   };
@@ -96,12 +97,21 @@
   const readPerformanceBenchmarkSelection = () => {
     try {
       const saved = JSON.parse(localStorage.getItem(performanceBenchmarkSelectionKey) || "null");
-      return { pages: saved ? performanceBenchmarkPages.filter(key => saved?.pages?.includes(key)) : [...performanceBenchmarkPages], modes: saved ? performanceBenchmarkModes.filter(key => saved?.modes?.includes(key)) : [...performanceBenchmarkModes], operations: ["batch-write", "batch-read", "single-write", "single-read", "pages"].filter(key => saved?.operations ? saved.operations.includes(key) : true), passes: [3, 5, 9].includes(Number(saved?.passes)) ? Number(saved.passes) : 3, records: [16, 32, 64, 128, 256].includes(Number(saved?.records)) ? Number(saved.records) : 32, singleRecords: [1, 4, 16].includes(Number(saved?.singleRecords)) ? Number(saved.singleRecords) : 4, transport: ["auto", "direct", "direct-compressed", "capacitor"].includes(saved?.transport) ? saved.transport : "auto" };
-    } catch (_) { return { pages: [...performanceBenchmarkPages], modes: [...performanceBenchmarkModes], operations: ["batch-write", "batch-read", "single-write", "single-read", "pages"], passes: 3, records: 32, singleRecords: 4, transport: "auto" }; }
+      return { pages: saved ? performanceBenchmarkPages.filter(key => saved?.pages?.includes(key)) : [...performanceBenchmarkPages], modes: saved ? performanceBenchmarkModes.filter(key => saved?.modes?.includes(key)) : [...performanceBenchmarkModes], operations: ["batch-write", "batch-read", "single-write", "single-read", "pages"].filter(key => saved?.operations ? saved.operations.includes(key) : true), passes: [3, 5, 9].includes(Number(saved?.passes)) ? Number(saved.passes) : 3, records: [16, 32, 64, 128, 256].includes(Number(saved?.records)) ? Number(saved.records) : 32, singleRecords: [1, 4, 16].includes(Number(saved?.singleRecords)) ? Number(saved.singleRecords) : 4, transport: ["auto", "direct", "direct-compressed", "capacitor"].includes(saved?.transport) ? saved.transport : "auto", diagnostics: Boolean(saved?.diagnostics) };
+    } catch (_) { return { pages: [...performanceBenchmarkPages], modes: [...performanceBenchmarkModes], operations: ["batch-write", "batch-read", "single-write", "single-read", "pages"], passes: 3, records: 32, singleRecords: 4, transport: "auto", diagnostics: false }; }
   };
   let performanceBenchmarkSelection = readPerformanceBenchmarkSelection();
   let performanceBenchmark = { running: false, phase: "", result: null, error: "" };
   try { performanceBenchmark.result = JSON.parse(localStorage.getItem(performanceBenchmarkKey) || "null"); } catch (_) {}
+  const detailReadDiagnostics = { reads: [], bypasses: Object.create(null), limit: 100 };
+  function recordDetailRead(source, item, started, details = null, revisionPresent = true) {
+    if (!performanceBenchmarkSelection.diagnostics) return;
+    let bytes = 0;
+    try { if (details) bytes = new TextEncoder().encode(JSON.stringify(details)).byteLength; } catch (_) {}
+    detailReadDiagnostics.reads.push({ id: String(item?.id ?? ""), source, bytes, ms: Math.max(0, performance.now() - started), revisionPresent: Boolean(revisionPresent), at: Date.now() });
+    if (detailReadDiagnostics.reads.length > detailReadDiagnostics.limit) detailReadDiagnostics.reads.splice(0, detailReadDiagnostics.reads.length - detailReadDiagnostics.limit);
+  }
+  function recordDetailBypass(reason) { if (!performanceBenchmarkSelection.diagnostics) return; detailReadDiagnostics.bypasses[reason] = (detailReadDiagnostics.bypasses[reason] || 0) + 1; }
   const customCategoryKey = `${storageKey}_custom_categories_v1`;
   try { const rows = JSON.parse(localStorage.getItem(customCategoryKey) || "[]"); (Array.isArray(rows) ? rows : []).forEach(row => { if (row?.key && !config.categories.some(category => category.key === row.key)) config.categories.push(row); }); } catch (_) {}
 
@@ -153,6 +163,8 @@
     if (!["box", "icon-color", "underline"].includes(prefs.bottomBarStyle)) prefs.bottomBarStyle = prefsDefaults.bottomBarStyle;
     if (!["auto", "low", "minimum", "off"].includes(prefs.libraryMemory)) prefs.libraryMemory = prefsDefaults.libraryMemory;
     if (!["javascript", "rust", "combined"].includes(prefs.detailCacheMode)) prefs.detailCacheMode = prefsDefaults.detailCacheMode;
+    // The folder is the source of truth on relaunch, so it is written sooner: the old 30 s default moves to 5 s once.
+    if (!prefs.folderSyncDelayShortened) { if (Number(prefs.folderSyncDelay) === 30) prefs.folderSyncDelay = 5; prefs.folderSyncDelayShortened = true; }
     prefs.bottomBarCorners = "sharp"; // no longer a setting: always sharp on every device
     if (!["icons-labels", "icons-only"].includes(prefs.bottomBarLabels)) prefs.bottomBarLabels = prefsDefaults.bottomBarLabels;
     prefs.showSidebar = prefs.showSidebar !== false;
@@ -224,8 +236,7 @@
   const platformFilters = ["all", "pc", "mac", "mobile", "xbox", "playstation", "nintendo"];
   if (!platformFilters.includes(dashboardPlatformFilter)) dashboardPlatformFilter = prefs.dashboardPlatformFilter = "all";
   function itemPlatformText(item) {
-    const savedField = item.cachedDetails?.fields?.find(field => /^platforms?$/i.test(String(field.label || "")))?.value;
-    const raw = item.facts?.platforms || item.cachedDetails?.facts?.platforms || savedField || item.platforms || "";
+    const raw = item.facts?.platforms || item.cachedDetails?.facts?.platforms || item.platforms || "";
     const flatten = value => Array.isArray(value) ? value.map(flatten).join(" ") : value && typeof value === "object" ? Object.values(value).map(flatten).join(" ") : String(value || "");
     return flatten(raw).toLowerCase();
   }
@@ -511,7 +522,9 @@
         persistRemoved.add(String(id));
         Promise.resolve(window.SplitAppRustDataCore?.removeDetail?.(id)).catch(() => {});
       });
-      if (scope.urgent) persistUrgent = true;
+      // Preference-only saves ({meta}) write the selected folder immediately: the folder is the source of truth on
+      // relaunch, so waiting out Folder Sync Delay would let a force-stop revert the edit.
+      if (scope.urgent || scope.meta) persistUrgent = true;
     } else persistFull = true;
     const promise = new Promise(resolve => persistWaiters.push(resolve));
     clearTimeout(persistTimer);
@@ -590,6 +603,8 @@
   };
   function applyPreferences() {
     syncSplashStyle();
+    // Runs after every restore of saved preferences (which can bring back the old 30 s default): move it to 5 s once.
+    if (!prefs.folderSyncDelayShortened || Number(prefs.folderSyncDelay) === 30 && !prefs.folderSyncDelayMoved) { if (Number(prefs.folderSyncDelay) === 30) prefs.folderSyncDelay = 5; prefs.folderSyncDelayShortened = true; prefs.folderSyncDelayMoved = true; setTimeout(() => persist({ meta: true }), 0); }
     document.body.dataset.page = page;
     const selectedTheme = prefs.theme === "system" ? (matchMedia("(prefers-color-scheme: dark)").matches ? "amoled" : "light") : prefs.theme;
     const palette = themePalettes[selectedTheme] || themePalettes.dark;
@@ -652,7 +667,7 @@
     window.Capacitor?.Plugins?.ScrollbarControl?.setEnabled?.({ enabled: prefs.showScrollbars === true }).catch(() => {});
     document.body.dataset.barLayout = prefs.bottomBarLayout;
     document.body.dataset.iconStyle = prefs.iconStyle === "inline" ? "inline" : "tiles";
-    window.SplitAppDates?.setFormat(prefs.dateFormat); window.SplitAppBackend?.setImageStorage?.(prefs.imageStorage);
+    window.SplitAppDates?.setFormat(prefs.dateFormat); window.SplitAppBackend?.setImageStorage?.(prefs.imageStorage); window.SplitAppBackend?.setArtworkFormat?.(prefs.artworkFormat); window.SplitAppBackend?.setArtworkMaxEdge?.(prefs.artworkMaxEdge);
     $("#bottom-bar").dataset.bg = prefs.bottomBarBackground;
     document.body.dataset.barBackground = prefs.bottomBarBackground;
     document.body.style.setProperty("--accent", effectiveAccent);
@@ -740,8 +755,12 @@
   const restoreScroll = () => {
     if (page === "achievements") { window.scrollTo({ top: 0, behavior: "auto" }); return; }
     const top = scrollMemory.get(scrollKey()) || 0;
-    window.scrollTo({ top, behavior: "auto" });
-    if (top) requestAnimationFrame(() => window.scrollTo({ top, behavior: "auto" }));
+    // A windowed grid was drawn for the top of the page while this restore was pending; redraw it for the restored position right away,
+    // instead of waiting for a scroll event that can arrive before the grid is ready (which left the list blank until the next scroll or tap).
+    // After the move the tiles near the screen are different ones, so their already-held posters are painted again right away.
+    const refreshGrids = (force = true) => { try { virtualGrids.forEach(entry => { updateVirtualGrid(entry, force); observeDeferredImages(entry.grid); }); } catch (_) {} };
+    window.scrollTo({ top, behavior: "auto" }); if (top) refreshGrids();
+    if (top) requestAnimationFrame(() => { window.scrollTo({ top, behavior: "auto" }); refreshGrids(false); });
   };
   let lastVisibleScrollHash = location.hash || "#games", lastVisibleScrollY = Math.max(0, Math.round(window.scrollY || 0)), sessionUiWriteAt = 0;
   function saveSessionUi() {
@@ -770,6 +789,13 @@
     if (page === "details" && nextPage !== "details") detailStack = [];
     if (page === "details" && nextPage !== "details") { detailRequest++; detailLoading = false; }
     page = nextPage in titles ? nextPage : "games";
+    if (previousPage === "details" && page !== "details" && !libraryLoading) {
+      setTimeout(() => {
+        const continueWarmup = () => page !== "details";
+        Promise.resolve(window.SplitAppBackend?.cacheLibraryImages?.(items, { shouldContinue: continueWarmup })).catch(() => {})
+          .then(() => window.SplitAppBackend?.cacheLibraryImages?.(items, { shouldContinue: continueWarmup }).catch(() => {}));
+      }, 2500);
+    }
     achievementId = page === "achievements" ? nextSection || "" : "";
     if (page !== "statistics") statsView = "overall";
     statsSubpage = page === "statistics" && statsSections.includes(nextSection) ? normalizeStatsSection(nextSection) : "";
@@ -858,7 +884,7 @@
     if (fullLogs.logcat && settingsGroup === "logcat") logEntries = mergeLogLists(fullLogs.logcat, logEntries);
     if (fullLogs.history && settingsGroup === "history") changeLog = mergeLogLists(fullLogs.history, changeLog);
     const libraryStatus = page === "library" ? new URLSearchParams(location.hash.split("?")[1] || "").get("status") || "" : "";
-    return { setup: setupState, statsView, gamesTab, gamesView, libraryState, libraryStatus, libraryLoading, selectMode, favoritePickerMode, statusOptions, protectedStatuses: PROTECTED_STATUSES, libraryStatusGroups, achievementId, logQuery, logFrom, logTo, changeLog, settingsOrigin, exportOptions, itemCount: items.length, statsLimits, libraryBytes: page === "settings" ? estimateLibraryBytes() : 0, dataRevision: localMutationRevision, dashboardRendered: dashboardRenderedCounts(), syncJob, syncCounts, syncShown, reviewShown, syncBackHref, reviewItems: page === "sync" ? items.filter(item => item.matchReview?.length).map(item => ({ ...item, matchReview: item.matchReview.map(flag => ({ ...flag, name: window.SplitAppSources?.list?.().find(source => source.key === flag.key)?.name || flag.key })) })) : [], config, prefs, items, history, logEntries, activeCategory, libraryQuery, discoverQuery, addMetadataQuery, mixQuery: exploreQuery, importState, nativeAndroid, dashboardPageSize, statsRange, statsSubpage, statsActivityDate, settingsGroup, settingsParam, settingsFrom, discoverSource, dashboardStatusFilter, dashboardPlatformFilter, matchesPlatform, detailItemId, detailPreview, detailStackSize: detailStack.length, detailTab, detailEditMode, editingItem: itemById(entryDraftId) || null, addReturnPage, navItems, metadataSourceFilter, performanceBenchmark, performanceBenchmarkSelection,
+    return { packBackfill: packBackfillView(), artScan: artScanView(), setup: setupState, statsView, gamesTab, gamesView, libraryState, libraryStatus, libraryLoading, selectMode, favoritePickerMode, statusOptions, protectedStatuses: PROTECTED_STATUSES, libraryStatusGroups, achievementId, logQuery, logFrom, logTo, changeLog, settingsOrigin, exportOptions, itemCount: items.length, statsLimits, storagePersistence, libraryBytes: page === "settings" ? estimateLibraryBytes() : 0, dataRevision: localMutationRevision, dashboardRendered: dashboardRenderedCounts(), syncJob, syncCounts, syncShown, reviewShown, syncBackHref, reviewItems: page === "sync" ? items.filter(item => item.matchReview?.length).map(item => ({ ...item, matchReview: item.matchReview.map(flag => ({ ...flag, name: window.SplitAppSources?.list?.().find(source => source.key === flag.key)?.name || flag.key })) })) : [], config, prefs, items, history, logEntries, activeCategory, libraryQuery, discoverQuery, addMetadataQuery, mixQuery: exploreQuery, importState, nativeAndroid, dashboardPageSize, statsRange, statsSubpage, statsActivityDate, settingsGroup, settingsParam, settingsFrom, discoverSource, dashboardStatusFilter, dashboardPlatformFilter, matchesPlatform, detailItemId, detailPreview, detailStackSize: detailStack.length, detailTab, detailEditMode, editingItem: itemById(entryDraftId) || null, addReturnPage, navItems, metadataSourceFilter, performanceBenchmark, performanceBenchmarkSelection,
       detailData, detailError, detailLoading, detailReturnPage, detailRestorePending, trashRows: page === "settings" && settingsGroup === "trash" ? readTrash() : [], category, labelCategory, defaultStatus, esc, safeLucideName, isLocalImageUrlAvailable: localImageUrlAvailable };
   }
   function dashboardSortedItems(context = pageContext()) {
@@ -1105,15 +1131,137 @@
     } catch (_) { return blob; }
   }
   async function dataUrlToBlob(dataUrl) {
+    if (/^blob:/i.test(dataUrl || "")) { try { return await shrinkThumbBlob(await (await fetch(dataUrl)).blob()); } catch (_) { return null; } }
     if (!/^data:[^;,]+;base64,/i.test(dataUrl || "")) return null;
     try { return await shrinkThumbBlob(await (await fetch(dataUrl)).blob()); } catch (_) { return null; }
   }
+  // A poster found by the slow path is saved to the thumbnail cache once, so the next draw is a fast cache hit instead of another lookup.
+  const thumbSaveRequested = new Set();
+  function saveThumbOnce(item, source) {
+    const key = `${thumbKeyOf(item, false)}|${thumbSigOf(item)}`;
+    if (thumbSaveRequested.has(key)) return;
+    thumbSaveRequested.add(key);
+    cacheThumbFromItem(item, source).catch(() => thumbSaveRequested.delete(key));
+  }
   async function cacheThumbFromItem(item, source) {
     const blob = await dataUrlToBlob(source);
-    if (blob && window.SplitAppIDB?.putThumbs) { try { await window.SplitAppIDB.putThumbs([[thumbKeyOf(item, false), thumbSigOf(item), blob]]); await window.SplitAppIDB.trimThumbs?.(prefs.imageCacheMaxEntries); } catch (_) {} }
+    if (!blob) return;
+    // Hold it in the session cache right away so the next draw of this poster is instant, then save it for the next launch.
+    try { rememberThumbUrl(thumbKeyOf(item, false), thumbSigOf(item), URL.createObjectURL(blob)); } catch (_) {}
+    if (window.SplitAppIDB?.putThumbs) { try { await window.SplitAppIDB.putThumbs([[thumbKeyOf(item, false), thumbSigOf(item), blob]]); } catch (_) {} }
   }
   // Background: copy covers from the saved folder into the cache a few at a time (portrait only).
   let thumbFillRunning = false;
+  // ---- Artwork folder check: read-only scan of the selected folder (Settings -> Storage -> Artwork folder). Lists folders only. ----------
+  const artScanKey = `${storageKey}_art_scan_v1`;
+  const artScan = { running: false, stop: false, progress: null };
+  const artScanSaved = () => { try { return JSON.parse(localStorage.getItem(artScanKey) || "null"); } catch (_) { return null; } };
+  const artScanAvailable = () => Boolean(nativeAndroid && window.SplitAppBackend?.inspectArtworkFiles);
+  const artScanMb = bytes => `${(Number(bytes || 0) / 1048576).toFixed(1)} MB`;
+  function artScanView() {
+    if (!artScanAvailable()) return { available: false };
+    const saved = artScanSaved(), p = artScan.progress;
+    let text = "Counts titles with a pack, with picture files only and with neither, and how much space they use. It only lists the folder; nothing is written or deleted.";
+    let rows = [];
+    if (artScan.running) text = p ? `Checking: ${p.done} of ${p.total} titles…` : "Starting…";
+    else if (saved) {
+      text = `Last checked ${new Date(saved.checkedAt).toLocaleString()}.`;
+      const titleOf = id => items.find(item => String(item.id) === String(id))?.title || id;
+      rows = [["Titles with a pack", saved.withPack], ["Titles with picture files only", saved.legacyOnly], ["Titles with only a poster thumbnail", saved.thumbOnly || 0], ["Titles with no artwork files", saved.neither], ["Artwork in the folder", artScanMb(saved.bytes)], ["In packs", artScanMb(saved.packBytes)], ["In picture files", artScanMb(saved.legacyBytes)], ["Poster thumbnails", artScanMb(saved.thumbBytes)]];
+      Object.entries(saved.byCategory || {}).forEach(([key, row]) => rows.push([`${key}: ${row.titles} titles, ${row.withPack} with a pack`, artScanMb(row.bytes)]));
+      (saved.largest || []).forEach(row => rows.push([`Largest: ${titleOf(row.id)}${row.pack ? " (pack)" : ` (${row.images} pictures)`}`, artScanMb(row.bytes)]));
+    }
+    return { available: true, running: artScan.running, text, rows };
+  }
+  function paintArtScan() {
+    const view = artScanView();
+    const note = document.getElementById("art-scan-status");
+    if (note) note.textContent = view.text || "";
+    const label = document.querySelector('[data-storage-action="art-folder-scan"] strong');
+    if (label) label.textContent = view.running ? "Stop checking" : "Check artwork folder";
+  }
+  async function runArtScan() {
+    if (artScan.running || !artScanAvailable()) return;
+    artScan.running = true; artScan.stop = false; artScan.progress = null; paintArtScan();
+    let result = null;
+    try { result = await window.SplitAppBackend.inspectArtworkFiles({ shouldStop: () => artScan.stop, onProgress: progress => { artScan.progress = progress; paintArtScan(); } }); }
+    catch (error) { recordLog("warning", `Artwork folder check failed: ${error?.message || error}`); }
+    const stopped = artScan.stop;
+    artScan.running = false; artScan.stop = false;
+    if (result && !result.unavailable && !stopped) { try { localStorage.setItem(artScanKey, JSON.stringify(result)); } catch (_) {} }
+    if (page === "settings") render(); else paintArtScan();
+    toast(stopped ? "Stopped checking the artwork folder." : result?.unavailable ? "Choose a storage folder first." : "Artwork folder checked.");
+  }
+  // ---- Artwork packs: build art.pack for existing game folders (manual button in Settings -> Storage, and once automatically) ----------
+  // Additive only: legacy image files are never deleted, complete packs are skipped, and it pauses while the app is hidden, the user is scrolling or tapping, or a metadata sync is running.
+  const packBackfillKey = `${storageKey}_art_pack_backfill_v1`;
+  const packBackfill = { running: false, stop: false, auto: false, progress: null, lastInputAt: 0, autoTries: 0 };
+  ["scroll", "touchstart", "pointerdown", "wheel"].forEach(type => window.addEventListener(type, () => { packBackfill.lastInputAt = Date.now(); }, { passive: true, capture: true }));
+  const packBackfillSaved = () => { try { return JSON.parse(localStorage.getItem(packBackfillKey) || "null"); } catch (_) { return null; } };
+  const packBackfillAvailable = () => Boolean(nativeAndroid && window.SplitAppBackend?.backfillArtPacks && prefs.imageStorage !== "online" && prefs.artworkFormat !== "images");
+  function packBackfillView() {
+    if (!packBackfillAvailable()) return { available: false };
+    const saved = packBackfillSaved(), p = packBackfill.progress;
+    let text;
+    if (packBackfill.running) text = p ? `Building packs: ${p.checked} of ${p.total} games checked, ${p.migrated} built, ${p.failed} failed.${packBackfill.auto ? " Started automatically." : ""}` : "Starting…";
+    else if (saved?.done) text = `Finished ${new Date(saved.at).toLocaleDateString()}: ${saved.summary.migrated} built, ${saved.summary.alreadyPacked} already complete, ${saved.summary.failed} failed.`;
+    else if (saved) text = `Stopped at ${saved.summary.checked} games. It resumes where complete packs are skipped.`;
+    else text = "Not run yet. Packs group each game's pictures into one file in your storage folder so it opens faster; your image files are not changed or deleted.";
+    return { available: true, running: packBackfill.running, text };
+  }
+  function paintPackBackfill() {
+    const view = packBackfillView();
+    const note = document.getElementById("pack-backfill-status");
+    if (note) note.textContent = view.text || "";
+    const label = document.querySelector('[data-storage-action="art-pack-backfill"] strong');
+    if (label) label.textContent = view.running ? "Stop building packs" : "Build artwork packs";
+  }
+  async function runPackBackfill({ auto = false } = {}) {
+    if (packBackfill.running || !packBackfillAvailable() || !items.length) return;
+    packBackfill.running = true; packBackfill.stop = false; packBackfill.auto = auto; packBackfill.progress = { checked: 0, total: items.length, migrated: 0, failed: 0 };
+    paintPackBackfill();
+    let summary = null;
+    try {
+      summary = await window.SplitAppBackend.backfillArtPacks(items.slice(), {
+        shouldStop: () => packBackfill.stop,
+        beforeEach: async () => {
+          // Wait for quiet: visible app, no recent scrolling or tapping, no metadata sync in flight.
+          while (!packBackfill.stop && (document.hidden || Date.now() - packBackfill.lastInputAt < 2500 || (syncJob && !syncJob.finished && !syncJob.paused))) await new Promise(resolve => setTimeout(resolve, 1000));
+        },
+        onProgress: progress => { packBackfill.progress = { ...progress }; paintPackBackfill(); }
+      });
+    } catch (error) { recordLog("warning", `Artwork pack build failed: ${error?.message || error}`); }
+    const stopped = packBackfill.stop;
+    packBackfill.running = false; packBackfill.stop = false;
+    if (summary && !summary.unavailable) {
+      try { localStorage.setItem(packBackfillKey, JSON.stringify({ done: !stopped && summary.checked >= items.length - 1, format: prefs.artworkFormat, at: Date.now(), summary })); } catch (_) {}
+      recordLog("info", `Artwork packs ${stopped ? "stopped" : "finished"}: ${summary.migrated} built, ${summary.alreadyPacked} already complete, ${summary.failed} failed.`);
+    }
+    paintPackBackfill();
+    if (!auto) toast(stopped ? "Stopped building artwork packs." : "Artwork packs are up to date.");
+  }
+  // Once, in the background, after start-up; retried a few times if the app is busy. A finished run is remembered and never repeats on its own.
+  function scheduleAutoPackBackfill(delayMs = 60000) {
+    setTimeout(() => {
+      if (!packBackfillAvailable() || (packBackfillSaved()?.done && packBackfillSaved()?.format === prefs.artworkFormat) || packBackfill.running) return;
+      if (packBackfill.autoTries++ >= 6) return;
+      if (document.hidden || (syncJob && !syncJob.finished && !syncJob.paused) || Date.now() - packBackfill.lastInputAt < 5000) { scheduleAutoPackBackfill(5 * 60000); return; }
+      runPackBackfill({ auto: true }).catch(() => {});
+    }, delayMs);
+  }
+  const thumbFillTried = new Set();
+  // Hold every saved poster's URL in memory (a few dozen at a time, between idle moments), so drawing the list, scrolling to a far
+  // row or coming back from a title paints from memory instead of waiting on one database read per poster.
+  async function primeThumbUrls() {
+    // Never prime more than the memory setting keeps, or the cache would trim straight after loading them.
+    const keep = ({ auto: 600, low: 250, minimum: 100, off: 1000 }[prefs.libraryMemory] || 600);
+    const wanted = items.map(item => [thumbKeyOf(item, false), thumbSigOf(item)]).filter(([key, sig]) => !thumbUrlCache.has(`${key}|${sig}`)).slice(0, Math.max(0, keep - thumbUrlCache.size));
+    for (let offset = 0; offset < wanted.length; offset += 40) {
+      // Database reads do not block the page, so only a macrotask break is needed between batches.
+      await new Promise(resolve => setTimeout(resolve, 0));
+      try { await cachedThumbUrls(wanted.slice(offset, offset + 40)); } catch (_) {}
+    }
+  }
   async function fillThumbCache() {
     if (thumbFillRunning || !nativeAndroid || !window.SplitAppIDB?.listThumbKeys) return;
     const hydrate = window.SplitAppBackend?.hydrateThumbnails;
@@ -1121,20 +1269,34 @@
     thumbFillRunning = true;
     try {
       const have = new Map(await window.SplitAppIDB.listThumbKeys());
-      const missing = items.filter(item => item.thumbnailPath && have.get(thumbKeyOf(item, false)) !== thumbSigOf(item));
+      await primeThumbUrls();
+      // Every title without a saved poster, not only those whose record already carries a folder thumbnail path: many library
+      // records have none, and those posters were otherwise looked up again on every draw.
+      const missing = items.filter(item => have.get(thumbKeyOf(item, false)) !== thumbSigOf(item) && !thumbFillTried.has(String(item.id)));
       for (let offset = 0; offset < missing.length; offset += 12) {
         // Background work: wait while the app is hidden and for idle moments, so taps and scrolling always win.
         while (document.hidden) await new Promise(resolve => setTimeout(resolve, 3000));
         await yieldToUser();
-        const clones = missing.slice(offset, offset + 12).map(item => ({ ...item, localPortraitData: "", localThumbnailData: "", localLandscapeData: "", backdrop: "", cachedDetails: undefined, localImageFiles: undefined }));
-        try { await hydrate(clones); } catch (_) {}
-        const entries = [];
-        for (let index = 0; index < clones.length; index++) {
-          const blob = await dataUrlToBlob(clones[index].localPortraitData || clones[index].localThumbnailData);
-          const original = missing[offset + index];
-          if (blob) entries.push([thumbKeyOf(original, false), thumbSigOf(original), blob]);
+        const batch = missing.slice(offset, offset + 12), entries = [], needFolder = [];
+        for (const original of batch) {
+          thumbFillTried.add(String(original.id));
+          let blob = null;
+          try {
+            const order = window.SplitAppPages.profileArt?.artList?.(original, false) || [];
+            const saved = await window.SplitAppBackend?.cachedItemArt?.(original, order);
+            if (saved) blob = await dataUrlToBlob(saved);
+          } catch (_) {}
+          if (blob) entries.push([thumbKeyOf(original, false), thumbSigOf(original), blob]); else needFolder.push(original);
         }
-        if (entries.length) { try { await window.SplitAppIDB.putThumbs(entries); await window.SplitAppIDB.trimThumbs?.(prefs.imageCacheMaxEntries); } catch (_) {} }
+        if (needFolder.length) {
+          const clones = needFolder.map(item => ({ ...item, localPortraitData: "", localThumbnailData: "", localLandscapeData: "", backdrop: "", cachedDetails: undefined, localImageFiles: undefined }));
+          try { await hydrate(clones, undefined, { background: true }); } catch (_) {}
+          for (let index = 0; index < clones.length; index++) {
+            const blob = await dataUrlToBlob(clones[index].localPortraitData || clones[index].localThumbnailData);
+            if (blob) entries.push([thumbKeyOf(needFolder[index], false), thumbSigOf(needFolder[index]), blob]);
+          }
+        }
+        if (entries.length) { try { await window.SplitAppIDB.putThumbs(entries); } catch (_) {} }
         await new Promise(resolve => setTimeout(resolve, 250));
       }
     } finally { thumbFillRunning = false; }
@@ -1145,17 +1307,26 @@
     const item = itemById(String(image.dataset.artItem || ""));
     if (!item || !image.isConnected) return false;
     const landscape = image.dataset.artMode === "landscape";
+    // The poster already saved in the thumbnail cache beats reading the folder or the image store again.
+    if (!landscape) {
+      const key = thumbKeyOf(item, false);
+      try {
+        const saved = (await cachedThumbUrls([[key, thumbSigOf(item)]])).get(key);
+        if (saved && image.isConnected) { image.src = saved; image.style.display = ""; return true; }
+      } catch (_) {}
+    }
     const folderCopy = () => (landscape ? item.localLandscapeData : "") || item.localPortraitData || item.localThumbnailData || "";
     // Folder-backed library: the game's own folder holds its thumbnail and saved pictures, so read those first.
     if (item.thumbnailPath || item.localImageFiles?.length) {
       let local = folderCopy();
       if (!local) { try { await window.SplitAppBackend?.hydrateThumbnails?.([item]); } catch (_) {} local = folderCopy(); }
-      if (local && image.isConnected) { image.src = local; image.style.display = ""; return true; }
+      if (local && image.isConnected) { image.src = local; image.style.display = ""; if (!landscape) saveThumbOnce(item, local); return true; }
     }
     const order = window.SplitAppPages.profileArt?.artList?.(item, landscape) || [];
     const url = await window.SplitAppBackend?.cachedItemArt?.(item, order);
     if (!url || !image.isConnected) return false;
     image.src = url; image.style.display = "";
+    if (!landscape) saveThumbOnce(item, url);
     return true;
   };
   // ---- Artwork pipeline (Games / Library / Profile lists) ----------------------------------------------------------
@@ -1165,7 +1336,6 @@
   const artQueue = window.SplitAppArtPipeline?.createQueue({ concurrency: nativeAndroid ? 4 : 6 });
   const artWaiters = new Map(); // cache key|sig -> images waiting for it
   const artUrlHash = text => { let hash = 0x811c9dc5; for (let index = 0; index < text.length; index++) hash = Math.imul(hash ^ text.charCodeAt(index), 0x01000193); return (hash >>> 0).toString(16); };
-  let artSavedSinceTrim = 0;
   function applyArtwork(cacheId, url) {
     const waiting = artWaiters.get(cacheId); artWaiters.delete(cacheId);
     waiting?.forEach(image => { if (image.isConnected && !image.hasAttribute("src")) setDeferredImageSource(image, url); });
@@ -1183,12 +1353,14 @@
     const url = deferredImageSource(image), item = itemById(String(image.dataset.artItem || ""));
     if (!artQueue || !item || !/^https?:/i.test(url)) { setDeferredImageSource(image, url); return; }
     const key = thumbKeyOf(item, image.dataset.artMode === "landscape"), sig = `u:${artUrlHash(url)}`, cacheId = `${key}|${sig}`;
-    const warm = thumbUrlCache.get(cacheId);
+    const landscapeArt = image.dataset.artMode === "landscape", localSig = thumbSigOf(item);
+    const warm = thumbUrlCache.get(cacheId) || (landscapeArt ? "" : thumbUrlCache.get(`${key}|${localSig}`));
     if (warm) { setDeferredImageSource(image, warm); return; }
     if (!artWaiters.has(cacheId)) artWaiters.set(cacheId, new Set());
     artWaiters.get(cacheId).add(image);
     artQueue.add(cacheId, async () => {
-      const saved = (await cachedThumbUrls([[key, sig]])).get(key);
+      // The poster saved for this title: under this link's identity, or the library copy's (what the background fill stores).
+      const saved = (await cachedThumbUrls([[key, sig]])).get(key) || (landscapeArt ? undefined : (await cachedThumbUrls([[key, localSig]])).get(key));
       if (saved) { applyArtwork(cacheId, saved); return; }
       // Android can report itself online while cellular data is disabled or the
       // connected Wi-Fi has no internet. For folder-backed library art, try the
@@ -1206,7 +1378,6 @@
       if (window.SplitAppIDB?.putThumbs && prefs.imageStorage !== "online") {
         try {
           await window.SplitAppIDB.putThumbs([[key, sig, blob]]);
-          if (++artSavedSinceTrim >= 25) { artSavedSinceTrim = 0; await window.SplitAppIDB.trimThumbs?.(prefs.imageCacheMaxEntries); }
         } catch (_) {}
       }
     }, () => { const waiting = artWaiters.get(cacheId); return !waiting || ![...waiting].some(el => el.isConnected); });
@@ -1249,6 +1420,7 @@
           try { cached = await window.SplitAppBackend?.cachedItemArt?.(record.item, order) || ""; } catch (_) {}
           if (cached) {
             record.images.forEach(image => setDeferredImageSource(image, cached));
+            if (!landscape) saveThumbOnce(record.item, cached);
             timelineLocalThumbnailChecked.add(record.id);
             deferredLocalImageRequests.delete(record.id);
           } else unresolved.push(record);
@@ -1266,7 +1438,7 @@
             setDeferredImageSource(image, source);
           });
           const portrait = record.item.localPortraitData || record.item.localThumbnailData;
-          if (portrait) cacheThumbFromItem(record.item, portrait);
+          if (portrait) saveThumbOnce(record.item, portrait);
           deferredLocalImageRequests.delete(record.id);
         }
       }
@@ -1278,6 +1450,12 @@
     const id = String(image.dataset.localItemId || "");
     const item = id && itemById(id);
     if (!item) { if (!id && image.dataset.artItem && /^https?:/i.test(deferredImageSource(image))) { queueArtworkLoad(image); return; } setDeferredImageSource(image, deferredImageSource(image)); return; }
+    // A poster already held in memory is shown at once. This must come before the "already checked" shortcut below, which would
+    // otherwise send a re-rendered tile (back from Details, scrolling back) to its slow online/folder fallback instead.
+    if (image.dataset.localImageMode !== "landscape") {
+      const warmThumb = thumbUrlCache.get(`${thumbKeyOf(item, false)}|${thumbSigOf(item)}`);
+      if (warmThumb) { setDeferredImageSource(image, warmThumb); return; }
+    }
     const existing = deferredLocalImageRequests.get(id);
     if (existing) { existing.images.add(image); return; }
     const landscape = image.dataset.localImageMode === "landscape";
@@ -1297,9 +1475,10 @@
       });
     }
     const inlineArt = window.SplitAppPages.profileArt?.artList?.(item, landscape)?.find(value => /^data:image\//i.test(value)) || "";
+    const usableFolderImage = value => Boolean(value) && (!/^blob:/i.test(String(value)) || Boolean(window.SplitAppBackend?.isImageObjectUrlAvailable?.(value)));
     const localImage = landscape
-      ? item.localLandscapeData || inlineArt
-      : item.localPortraitData || item.localThumbnailData || inlineArt;
+      ? (usableFolderImage(item.localLandscapeData) ? item.localLandscapeData : "") || inlineArt
+      : (usableFolderImage(item.localPortraitData) ? item.localPortraitData : "") || (usableFolderImage(item.localThumbnailData) ? item.localThumbnailData : "") || inlineArt;
     if (localImage || timelineLocalThumbnailChecked.has(id)) {
       timelineLocalThumbnailChecked.add(id);
       if (image.dataset.localOnly === "true" && !localImage) {
@@ -1350,13 +1529,16 @@
     const tile = fixed || width * 1.5;
     return { columns, tile, row: tile + gap };
   }
-  function updateVirtualGrid(entry, force = false) {
+  function updateVirtualGrid(entry, force = false, hintTop = null) {
     const { grid, source } = entry;
     if (!grid.isConnected) return false;
     const metrics = virtualMetrics(grid);
     if (!(metrics.row > 0)) return false;
     const total = source.count, rows = Math.ceil(total / metrics.columns);
-    const top = -grid.getBoundingClientRect().top, viewport = window.innerHeight || document.documentElement.clientHeight || 800;
+    // On Back the page is rebuilt at the top and only then scrolled to where it was left; the remembered position lets the first draw
+    // already target the right rows instead of drawing the top and redrawing.
+    const gridRect = grid.getBoundingClientRect();
+    const top = hintTop != null ? Math.max(0, hintTop - (gridRect.top + window.scrollY)) : -gridRect.top, viewport = window.innerHeight || document.documentElement.clientHeight || 800;
     const buffer = viewport * 2.5;
     const first = Math.max(0, Math.min(rows, Math.floor((top - buffer) / metrics.row)));
     const last = Math.max(first, Math.min(rows, Math.ceil((top + viewport + buffer) / metrics.row)));
@@ -1370,13 +1552,40 @@
     grid.style.paddingTop = `${start * metrics.row}px`;
     grid.style.paddingBottom = `${Math.max(0, (rows - end) * metrics.row)}px`;
     const from = start * metrics.columns, to = Math.min(total, end * metrics.columns);
-    let html = "";
-    for (let index = from; index < to; index++) html += source.tile(index);
-    grid.innerHTML = html;
+    // Tiles already drawn are kept (a flick or a re-mount must not recreate every <img>, which blanks and reloads the posters);
+    // only tiles that enter the window are built, and only tiles that leave it are removed.
+    const nodeKey = node => node?.querySelector?.("[data-id]")?.getAttribute("data-id") || node?.getAttribute?.("data-id") || "";
+    const available = new Map([...grid.children].map(node => [nodeKey(node), node]));
+    const created = [];
+    for (let index = from; index < to; index++) {
+      const key = String(source.key?.(index) ?? index);
+      let node = available.get(key);
+      available.delete(key);
+      if (!node) {
+        const template = document.createElement("template");
+        template.innerHTML = source.tile(index);
+        node = template.content.firstElementChild;
+        if (!node) continue;
+        created.push(node);
+      }
+      const current = grid.children[index - from];
+      if (current !== node) grid.insertBefore(node, current || null);
+    }
+    available.forEach(node => { node.querySelectorAll?.("img[data-deferred-image]").forEach(image => deferredImageObserver?.unobserve(image)); node.remove(); });
     window.lucide?.createIcons({ root: grid, attrs: { "aria-hidden": "true" } });
-    observeDeferredImages(grid);
+    created.forEach(node => observeDeferredImages(node));
     trackPosterLoading(grid.parentElement || grid);
+    prioritizeVisibleGridImages(grid);
     return true;
+  }
+  // The first posters on screen load eagerly and with high priority; everything else keeps lazy loading.
+  function prioritizeVisibleGridImages(grid) {
+    const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
+    [...grid.querySelectorAll("img")]
+      .map(image => ({ image, rect: (image.closest(".profile-poster, .library-row, .item-card") || image).getBoundingClientRect() }))
+      .filter(({ rect }) => rect.bottom >= -120 && rect.top < viewportHeight + 240)
+      .slice(0, 12)
+      .forEach(({ image }, index) => { image.loading = "eager"; if (index < 6 && "fetchPriority" in image) image.fetchPriority = "high"; });
   }
   function scheduleVirtualUpdate() {
     if (virtualFrame || virtualTimer) return;
@@ -1390,7 +1599,47 @@
       window.addEventListener("scroll", scheduleVirtualUpdate, { passive: true });
       window.addEventListener("resize", () => { virtualGrids.forEach(entry => { entry.start = undefined; }); scheduleVirtualUpdate(); }, { passive: true });
     }
-    virtualGrids.forEach(entry => updateVirtualGrid(entry, true));
+    const hint = document.body.dataset.navDir === "back" && !window.scrollY ? (scrollMemory.get(scrollKey()) || null) : null;
+    virtualGrids.forEach(entry => updateVirtualGrid(entry, true, hint));
+  }
+  // A picture this title already has in memory (the session thumbnail cache, or the folder copy the library record holds), if any.
+  // Library tiles identify their title either by local item id or by art item id (the shared artwork pipeline below).
+  function immediateImageSource(image) {
+    const id = image.dataset.localItemId || image.dataset.artItem, item = id && itemById(String(id));
+    if (!item) return "";
+    const usable = value => Boolean(value) && (!/^blob:/i.test(String(value)) || Boolean(window.SplitAppBackend?.isImageObjectUrlAvailable?.(value)));
+    const landscape = (image.dataset.localImageMode || image.dataset.artMode) === "landscape";
+    if (landscape) return usable(item.localLandscapeData) ? item.localLandscapeData : "";
+    const remote = String(image.dataset.lazySrc || "");
+    if (/^data:/i.test(remote)) return "";
+    const key = thumbKeyOf(item, false);
+    const warm = thumbUrlCache.get(`${key}|${thumbSigOf(item)}`) || (/^https?:/i.test(remote) ? thumbUrlCache.get(`${key}|u:${artUrlHash(remote)}`) : "");
+    if (warm) return warm;
+    return image.dataset.localItemId ? (usable(item.localPortraitData) ? item.localPortraitData : usable(item.localThumbnailData) ? item.localThumbnailData : "") : "";
+  }
+  // One database read for every poster near the screen that has a saved library thumbnail, instead of one queued lookup per poster.
+  let bulkThumbPending = [], bulkThumbTimer = 0;
+  function applySavedThumbsInBulk(images) {
+    bulkThumbPending.push(...images);
+    if (bulkThumbTimer) return;
+    bulkThumbTimer = setTimeout(async () => {
+      bulkThumbTimer = 0;
+      const batch = bulkThumbPending; bulkThumbPending = [];
+      const viewport = window.innerHeight || document.documentElement.clientHeight || 800;
+      const wanted = [];
+      for (const image of batch) {
+        if (!image.isConnected || image.hasAttribute("src")) continue;
+        const id = image.dataset.localItemId || image.dataset.artItem, item = id && itemById(String(id));
+        if (!item || (image.dataset.localImageMode || image.dataset.artMode) === "landscape" || /^data:/i.test(String(image.dataset.lazySrc || ""))) continue;
+        const rect = image.getBoundingClientRect();
+        if (rect.bottom < -viewport * 0.5 || rect.top > viewport * 1.5) continue;
+        wanted.push({ image, key: thumbKeyOf(item, false), sig: thumbSigOf(item) });
+      }
+      if (!wanted.length) return;
+      let found;
+      try { found = await cachedThumbUrls(wanted.map(({ key, sig }) => [key, sig])); } catch (_) { return; }
+      wanted.forEach(({ image, key }) => { const url = found.get(key); if (url && image.isConnected && !image.hasAttribute("src")) { image.decoding = "sync"; setDeferredImageSource(image, url); } });
+    }, 0);
   }
   function observeDeferredImages(root = document) {
     if (!root?.querySelectorAll) return;
@@ -1411,7 +1660,21 @@
         activateDeferredImage(image);
       }), { rootMargin: nativeAndroid ? "900px 0px" : "700px 0px" });
     }
-    images.forEach(image => deferredImageObserver.observe(image));
+    const later = [];
+    // Read every position first and write afterwards, so the loop does not force a layout for each picture.
+    const boxes = new Map(images.map(image => [image, image.getBoundingClientRect()]));
+    images.forEach(image => {
+      // Posters whose thumbnail is already in memory are painted synchronously, so a re-rendered or scrolled-back tile never flashes empty.
+      // Only tiles near the screen start loading now; the ones in the drawn buffer wait for the observer, so the visible posters are not
+      // competing with dozens of off-screen decodes.
+      const box = boxes.get(image), viewportHeight = window.innerHeight || document.documentElement.clientHeight || 800;
+      const near = box.bottom > -700 && box.top < viewportHeight + 700;
+      const ready = near ? immediateImageSource(image) : "";
+      if (ready) { if (box.bottom > -50 && box.top < viewportHeight + 50) image.decoding = "sync"; setDeferredImageSource(image, ready); return; }
+      if (near) later.push(image);
+      deferredImageObserver.observe(image);
+    });
+    if (later.length) applySavedThumbsInBulk(later);
   }
   async function requestTimelineImage(sourceUrl) {
     try {
@@ -1794,17 +2057,18 @@
   }
   // Share images mirror the Home list: cover, title, developer · genres, rating and status.
   function shareEntry(item) {
-    const fieldValue = pattern => item.cachedDetails?.fields?.find(field => pattern.test(String(field.label || "")))?.value || "";
+    const fieldValue = (pattern, factKey) => item.facts?.[factKey] || item.cachedDetails?.fields?.find(field => pattern.test(String(field.label || "")))?.value || "";
     const show = value => Array.isArray(value) ? value.map(show).filter(Boolean).slice(0, 2).join(", ") : value && typeof value === "object" ? show(value.name || value.title || value.label || value.value) : String(value || "").trim();
-    const dev = show(item.facts?.developers || item.cachedDetails?.developers || item.cachedDetails?.developer || fieldValue(/^(developer|developers|studio|studios)$/i));
-    const genre = show(item.facts?.genres || item.cachedDetails?.genres || item.cachedDetails?.genre || fieldValue(/^(genre|genres)$/i));
+    const dev = show(item.facts?.developers || item.cachedDetails?.developers || item.cachedDetails?.developer || fieldValue(/^(developer|developers|studio|studios)$/i, "developers"));
+    const genre = show(item.facts?.genres || item.cachedDetails?.genres || item.cachedDetails?.genre || fieldValue(/^(genre|genres)$/i, "genres"));
     const progress = Math.max(0, Number(item.progress) || 0), goal = Math.max(0, Number(item.goal) || 0, Number(item.completionTargetHours) || 0);
     const unit = /^hours?$/i.test(String(category(item.category)?.unit || "")) ? " h" : "";
-    const tagList = [...new Set([...(String(genre).split(/,\s*/)), ...((item.cachedDetails?.tags || item.facts?.tags || []).map(t => typeof t === "string" ? t : t?.name))].map(v => String(v || "").trim()).filter(Boolean))].slice(0, 5);
+    const tags = item.facts?.tags || item.cachedDetails?.tags || [];
+    const tagList = [...new Set([...(String(genre).split(/,\s*/)), ...(Array.isArray(tags) ? tags : []).map(t => typeof t === "string" ? t : t?.name)].map(v => String(v || "").trim()).filter(Boolean))].slice(0, 5);
     return { id: item.id, tagsText: tagList.join(" · "), title: item.title, subtitle: [dev, genre].filter(Boolean).join(" · "), status: item.status, rating: Number(item.rating) ? `★ ${item.rating}/${prefs.ratingFormat === "10-point" ? 10 : 5}` : "", progressText: progress || goal ? `${progress}${goal ? ` / ${goal}` : ""}${unit}` : "", percent: goal ? Math.min(100, Math.round(progress / goal * 100)) : null };
   }
   const shareCacheGet = async (key, sig) => { const hit = await window.SplitAppIDB?.getThumbs?.([[key, sig]]); return hit?.[0]?.[1] || null; };
-  const shareCachePut = (key, sig, blob) => window.SplitAppIDB?.putThumbs?.([[key, sig, blob]]).then(() => window.SplitAppIDB.trimThumbs?.(prefs.imageCacheMaxEntries)).catch(() => {});
+  const shareCachePut = (key, sig, blob) => window.SplitAppIDB?.putThumbs?.([[key, sig, blob]]).catch(() => {});
   // Same-origin sources only (local data, device cache, or a fetched blob) so the canvas can be exported.
   async function shareImageFor(entry) {
     const item = itemById(String(entry.id)); if (!item) return null;
@@ -1877,6 +2141,15 @@
     const snapshotKey = `${prefix}_storage_snapshot_v1`;
     try { const snap = JSON.parse(localStorage.getItem(snapshotKey) || "null"); if (snap?.html) { target.innerHTML = snap.html; const node = $("#storage-total"); if (node && snap.total) node.textContent = snap.total; } } catch (_) {}
     try {
+      await storagePersistenceReady;
+      const health = $("#storage-health");
+      const estimate = await window.SplitAppIDB?.estimateStorage?.();
+      if (health) {
+        const used = Number(estimate?.usage), quota = Number(estimate?.quota);
+        const formatHealth = bytes => bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+        health.dataset.persistence = storagePersistence;
+        health.innerHTML = `<div class="storage-breakdown-row"><span>Persistent storage</span><strong>${storagePersistence === "granted" ? "Granted" : storagePersistence === "not granted" ? "Not granted" : "Unavailable"}</strong></div><div class="storage-breakdown-row"><span>Origin storage used / quota</span><strong>${Number.isFinite(used) && Number.isFinite(quota) ? `${formatHealth(used)} / ${formatHealth(quota)}` : "Unavailable"}</strong></div><p class="storage-muted">A selected folder remains the portable recovery copy. Browser storage estimates and persistence grants are controlled by the device WebView.</p>`;
+      }
       const names = (await window.caches?.keys?.() || []).filter(name => name.startsWith(prefix));
       const totals = { metadata: 0, images: 0, other: 0 };
       // Per-cache sizes are remembered with a cheap signature (entry count + first/last URL), so an unchanged
@@ -2035,6 +2308,11 @@
     }
   }
   async function runStorageAction(action) {
+    if (action === "art-pack-backfill") {
+      if (packBackfill.running) { packBackfill.stop = true; paintPackBackfill(); return; }
+      runPackBackfill({ auto: false }).catch(() => {}); return;
+    }
+    if (action === "art-folder-scan") { if (artScan.running) { artScan.stop = true; paintArtScan(); } else runArtScan().catch(() => {}); return; }
     if (action === "metadata" || action === "images" || action === "temporary") {
       await clearAppCaches(action); render(); toast(action === "images" ? "Image cache cleared." : action === "metadata" ? "Metadata cache cleared." : "Temporary cache cleared."); return;
     }
@@ -2429,20 +2707,107 @@
   }
   const discoverSuggestionsStorageKey = `${config.key}_discover_suggestions_v1`;
   let suggestionsCache = null, suggestionsRequest = 0, suggestionsPendingKey = "", suggestionsAbortController = null;
-  function readDiscoverSuggestions(key) {
+  const discoverArtUrls = new Map();
+  const discoverArtInflight = new Set();
+  function discoverArtKey(url) {
+    let hash = 0x811c9dc5;
+    for (let index = 0; index < url.length; index++) hash = Math.imul(hash ^ url.charCodeAt(index), 0x01000193);
+    return `discover:${(hash >>> 0).toString(16)}`;
+  }
+  function rememberDiscoverArt(url, blob) {
+    const key = discoverArtKey(url);
+    if (discoverArtUrls.has(key)) { URL.revokeObjectURL(discoverArtUrls.get(key)); discoverArtUrls.delete(key); }
+    discoverArtUrls.set(key, URL.createObjectURL(blob));
+    while (discoverArtUrls.size > 256) { const [oldKey, oldUrl] = discoverArtUrls.entries().next().value; URL.revokeObjectURL(oldUrl); discoverArtUrls.delete(oldKey); }
+    return discoverArtUrls.get(key);
+  }
+  async function discoverShelfArt(sections, allowNetwork) {
+    const urls = [...new Set((sections || []).flatMap(section => (section.items || []).flatMap(row => [row.image, row.backdrop])).filter(url => /^https:\/\//i.test(String(url || ""))))].slice(0, 96);
+    let hits = new Map();
+    try { hits = new Map(await window.SplitAppIDB?.getDiscoverArt?.(urls.map(url => [discoverArtKey(url), url])) || []); } catch (_) {}
+    const resolved = new Map();
+    for (const url of urls) { const blob = hits.get(discoverArtKey(url)); if (blob) resolved.set(url, rememberDiscoverArt(url, blob)); }
+    if (allowNetwork && window.SplitAppIDB?.putDiscoverArt) void (async () => {
+      const missing = urls.filter(url => !resolved.has(url) && !discoverArtInflight.has(url));
+      for (let offset = 0; offset < missing.length; offset += 4) {
+        const batch = missing.slice(offset, offset + 4);
+        batch.forEach(url => discoverArtInflight.add(url));
+        const entries = await Promise.all(batch.map(async url => {
+          try {
+            const imageUrl = window.SplitAppDiscovery?.imageUrl?.(url) || url;
+            let blob = null;
+            const response = await fetch(imageUrl, { credentials: "omit", mode: "cors" }).catch(() => null);
+            if (response?.ok && /^image\//i.test(response.headers.get("content-type") || "")) blob = await response.blob();
+            if (!blob && nativeAndroid) {
+              const nativeHttp = window.CapacitorHttp || window.Capacitor?.Plugins?.CapacitorHttp || window.Capacitor?.Plugins?.Http;
+              const nativeResponse = await nativeHttp?.request?.({ url: imageUrl, method: "GET", headers: { Accept: "image/*" }, responseType: "blob", connectTimeout: 15000, readTimeout: 20000 });
+              const encoded = typeof nativeResponse?.data === "string" ? nativeResponse.data.replace(/^data:[^,]*;base64,/i, "") : "";
+              const contentType = Object.entries(nativeResponse?.headers || {}).find(([key]) => key.toLowerCase() === "content-type")?.[1]?.split(";")[0] || "image/jpeg";
+              if (Number(nativeResponse?.status) >= 200 && Number(nativeResponse?.status) < 300 && /^image\/[a-z0-9.+-]+$/i.test(contentType) && encoded && encoded.length <= 3 * 1024 * 1024) {
+                const binary = atob(encoded), bytes = new Uint8Array(binary.length);
+                for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+                blob = new Blob([bytes], { type: contentType });
+              }
+            }
+            if (!blob || !blob.size || blob.size > 2 * 1024 * 1024) return null;
+            resolved.set(url, rememberDiscoverArt(url, blob));
+            return [discoverArtKey(url), url, blob];
+          } catch (_) { return null; }
+          finally { discoverArtInflight.delete(url); }
+        }));
+        const writes = entries.filter(Boolean);
+        if (writes.length) try { await window.SplitAppIDB.putDiscoverArt(writes); } catch (_) {}
+      }
+    })();
+    return (sections || []).map(section => ({ ...section, items: (section.items || []).map(row => ({ ...row, image: resolved.get(row.image) || row.image, backdrop: resolved.get(row.backdrop) || row.backdrop })) }));
+  }
+  async function readDiscoverSuggestions(key, source, category) {
+    const storageKey = `discover-shelf-v1:${key}`;
     try {
-      const cached = JSON.parse(localStorage.getItem(discoverSuggestionsStorageKey) || "null");
-      return cached?.key === key && cached.day === new Date().toDateString() && Array.isArray(cached.sections) ? cached.sections : null;
-    } catch (_) { return null; }
+      const stored = await window.SplitAppIDB?.getMetaValue?.(storageKey);
+      if (stored && Array.isArray(stored.sections) && Number(stored.fetchedAt)) {
+        const current = stored.version === 1 ? stored : stored.version == null ? { ...stored, version: 1 } : null;
+        if (current) {
+          if (current !== stored) {
+            if (typeof window.SplitAppIDB?.setMetaValue !== "function") return stored;
+            try { await window.SplitAppIDB.setMetaValue(storageKey, current); } catch (_) { return stored; }
+          }
+          try { const legacy = JSON.parse(localStorage.getItem(discoverSuggestionsStorageKey) || "null"); if (legacy?.key?.startsWith(`${source}|${category}|`) && Array.isArray(legacy.sections)) localStorage.removeItem(discoverSuggestionsStorageKey); } catch (_) {}
+          return current;
+        }
+      }
+    } catch (_) {}
+    try {
+      const legacy = JSON.parse(localStorage.getItem(discoverSuggestionsStorageKey) || "null");
+      const legacyFetchedAt = Date.parse(String(legacy?.day || ""));
+      if (legacy?.key?.startsWith(`${source}|${category}|`) && Array.isArray(legacy.sections) && Number.isFinite(legacyFetchedAt)
+          && typeof window.SplitAppIDB?.setMetaValue === "function") {
+        const migrated = { version: 1, fetchedAt: legacyFetchedAt, sections: legacy.sections };
+        await window.SplitAppIDB.setMetaValue(storageKey, migrated);
+        localStorage.removeItem(discoverSuggestionsStorageKey);
+        return migrated;
+      }
+    } catch (_) {}
+    return null;
+  }
+  function cachedDiscoverSections(record, { forceRefresh = false, offline = false, now = Date.now() } = {}) {
+    if (!record || !Array.isArray(record.sections)) return null;
+    const fetchedAt = Number(record.fetchedAt) || 0;
+    const fresh = fetchedAt > 0 && Math.max(0, now - fetchedAt) < 24 * 60 * 60 * 1000;
+    return !forceRefresh && (fresh || offline) ? record.sections : null;
   }
   async function loadDiscoverSuggestions(forceRefresh = false) {
     const sourceKey = discoverSource, category = config.categories[0].key;
     const box = $("#discover-results"), empty = $("#discover-empty"), message = $("#discover-message");
     if (!box) return;
-    const cacheKey = `${sourceKey}|${category}|${new Date().toDateString()}|${prefs.apiKeys?.rawg ? "k" : ""}`;
-    let sections = !forceRefresh && suggestionsCache?.key === cacheKey ? suggestionsCache.sections : !forceRefresh ? readDiscoverSuggestions(cacheKey) : null;
-    if (sections) suggestionsCache = { key: cacheKey, sections };
-    if (!sections && prefs.metadataMode !== "offline" && suggestionsPendingKey === cacheKey) {
+    const enabledState = (window.SplitAppSources?.available?.(category, prefs) || []).map(source => source.key).sort().join(",");
+    const keyState = Object.keys(prefs.apiKeys || {}).filter(key => String(prefs.apiKeys[key] || "").trim()).sort().join(",");
+    const cacheKey = `${sourceKey}|${category}|${keyState}|${enabledState}`;
+    const cachedRecord = suggestionsCache?.key === cacheKey ? suggestionsCache.record : await readDiscoverSuggestions(cacheKey, sourceKey, category);
+    const offline = prefs.metadataMode === "offline" || !navigator.onLine;
+    let sections = cachedDiscoverSections(cachedRecord, { forceRefresh, offline });
+    if (cachedRecord) suggestionsCache = { key: cacheKey, record: cachedRecord };
+    if (!sections && !offline && suggestionsPendingKey === cacheKey) {
       box.setAttribute("aria-busy", "true");
       if (empty) empty.hidden = true;
       if (!box.querySelector(".discover-catalog-loading")) box.innerHTML = window.SplitAppDiscoverCards.loading({ sections: [["Popular", 3], ["Trending", 3]] });
@@ -2452,7 +2817,7 @@
     const requestId = ++suggestionsRequest;
     const controller = typeof AbortController === "function" ? new AbortController() : null;
     suggestionsAbortController = controller;
-    if (!sections && (prefs.metadataMode === "offline" || !navigator.onLine)) {
+    if (!sections && offline) {
       suggestionsPendingKey = "";
       if (suggestionsAbortController === controller) suggestionsAbortController = null;
       box.innerHTML = "";
@@ -2494,14 +2859,17 @@
         return;
       } finally { clearTimeout(suggestionsTimeout); }
       if (suggestionsPendingKey === cacheKey) suggestionsPendingKey = "";
-      suggestionsCache = { key: cacheKey, sections };
-      try { localStorage.setItem(discoverSuggestionsStorageKey, JSON.stringify({ key: cacheKey, day: new Date().toDateString(), sections })); } catch (_) {}
+      const record = { version: 1, fetchedAt: Date.now(), sections };
+      suggestionsCache = { key: cacheKey, record };
+      try { await window.SplitAppIDB?.setMetaValue?.(`discover-shelf-v1:${cacheKey}`, record); } catch (_) {}
     }
     if (suggestionsAbortController === controller) suggestionsAbortController = null;
     if (requestId !== suggestionsRequest || page !== "discover" || (discoverQuery.trim() && discoverQuery === discoverSubmitted)) return;
     if (empty) empty.hidden = true;
+    if (message && offline && cachedRecord) { message.textContent = `Showing saved suggestions from ${new Date(cachedRecord.fetchedAt).toLocaleDateString()}.`; setDiscoverStatusState("neutral"); }
+    const displaySections = await discoverShelfArt(sections, !offline);
     const flat = [];
-    const html = sections.length ? `<div class="discover-catalog-sections">${sections.map(section => `<section class="discover-catalog-section"><h2>${esc(section.title)}</h2><div class="discover-catalog-grid">${section.items.map(result => {
+    const html = displaySections.length ? `<div class="discover-catalog-sections">${displaySections.map(section => `<section class="discover-catalog-section"><h2>${esc(section.title)}</h2><div class="discover-catalog-grid">${section.items.map(result => {
       const index = flat.push(result) - 1;
       return discoverCatalogCard(result, index);
     }).join("")}</div></section>`).join("")}</div>` : "";
@@ -2847,6 +3215,20 @@
     }
     return merged;
   }
+  function persistDetailListFacts(item, details) {
+    const fields = new Map((Array.isArray(details?.fields) ? details.fields : []).map(field => [String(field?.label || "").trim().toLowerCase(), field?.value]));
+    const facts = {
+      developers: details?.facts?.developers || details?.developers || details?.developer || fields.get("developer") || fields.get("developers") || fields.get("studio") || fields.get("studios"),
+      genres: details?.facts?.genres || details?.genres || details?.genre || fields.get("genre") || fields.get("genres"),
+      tags: details?.facts?.tags || details?.tags,
+      platforms: details?.facts?.platforms || details?.platforms || fields.get("platform") || fields.get("platforms")
+    };
+    item.facts = mergeFacts(item.facts, Object.fromEntries(Object.entries(facts).filter(([, value]) => value != null && value !== "" && (!Array.isArray(value) || value.length))));
+    const galleryImages = (details?.sections || []).filter(section => section?.kind === "gallery").flatMap(section => (section.items || []).map(entry => entry?.image || entry?.url).filter(url => typeof url === "string" && /^https?:\/\//i.test(url)));
+    if (galleryImages.length) item.detailGalleryUrls = [...new Set([...(item.detailGalleryUrls || []), ...galleryImages])];
+    if (item.facts && item.facts.fetchedAt == null) item.facts.fetchedAt = Number(details?.fetchedAt || details?.facts?.fetchedAt) || item.metadataFetchedAt || Date.now();
+    item.detailsStore = true;
+  }
   function applyEnrichedDetails(current, loaded, mixed) {
     if (!current || !loaded) return;
     if (mixed) {
@@ -2870,8 +3252,10 @@
     }
     if (mixed) current.mixSourceKeys = [...new Set([...(current.mixSourceKeys || []), ...(loaded.facts?.sources || [])])];
     current.cachedDetails = loaded;
+    current.metadataFetchedAt = loaded?.fetchedAt || loaded?.facts?.fetchedAt || Date.now();
     // After Fix match / Unlink the old match's facts (hours, price, genres) must not linger next to the new game's.
     current.facts = current.relinkFresh ? { ...(loaded.facts || {}) } : mergeFacts(current.facts, loaded.facts);
+    persistDetailListFacts(current, loaded);
     delete current.relinkFresh;
     current.description = loaded.description || current.description;
     current.year = loaded.year || current.year;
@@ -3075,7 +3459,7 @@
   const syncSourceOn = key => prefs[`syncSrc_${key}`] !== false;
   function detailSettings({ forceRefresh = false } = {}) { return { syncTimeout: prefs.syncTimeout, syncRetries: prefs.syncRetries, syncRetryDelay: prefs.syncRetryDelay, syncMaxSources: prefs.syncMaxSources, syncOnly: (window.SplitAppSources?.available?.("game", prefs) || []).map(source => source.key).filter(syncSourceOn), metadataSources: prefs.metadataSources, apiKeys: prefs.apiKeys, sourceOptions: prefs.sourceOptions, offlineFallback: prefs.offlineFallback, metadataRefreshInterval: prefs.metadataRefreshInterval, forceRefresh }; }
   function detailCacheIsFresh(item) {
-    const stamp = Number(item?.cachedDetails?.fetchedAt || item?.cachedDetails?.facts?.fetchedAt || item?.facts?.fetchedAt) || 0;
+    const stamp = Number(item?.metadataFetchedAt || item?.cachedDetails?.fetchedAt || item?.cachedDetails?.facts?.fetchedAt || item?.facts?.fetchedAt) || 0;
     if (!stamp) return false;
     // Games saved before trailers existed have no Trailers section: refresh them once (when online) so the playback links are added.
     if (item?.category === "game" && ["steamdb", "mix"].includes(item.metadataSource) && !item.trailersTriedAt && !(item.cachedDetails?.sections || []).some(section => section?.kind === "videos")) return false;
@@ -3091,7 +3475,7 @@
     const started = performance.now(), selection = { ...performanceBenchmarkSelection, pages: [...performanceBenchmarkSelection.pages], modes: [...performanceBenchmarkSelection.modes], operations: [...performanceBenchmarkSelection.operations] };
     const wants = operation => selection.operations.includes(operation);
     const update = phase => { performanceBenchmark = { ...performanceBenchmark, running: true, phase, error: "" }; render(); };
-    const result = { schemaVersion: 11, at: Date.now(), device: { platform: window.Capacitor?.getPlatform?.() || "web", cores: Number(navigator.hardwareConcurrency) || null, memoryGiB: Number(navigator.deviceMemory) || null, userAgent: navigator.userAgent }, libraryItems: items.length, modes: selection.modes, operations: selection.operations, passes: selection.passes, singleRecords: selection.singleRecords, transport: selection.transport, warmupPasses: 1, storageSemantics: { javascript: "durable IndexedDB", rust: "volatile native memory cache", combined: "Rust read-through cache with durable IndexedDB fallback" }, pages: [], caches: {}, rustAvailable: false, cleanupEntries: 0 };
+    const result = { schemaVersion: 13, at: Date.now(), device: { platform: window.Capacitor?.getPlatform?.() || "web", cores: Number(navigator.hardwareConcurrency) || null, memoryGiB: Number(navigator.deviceMemory) || null, userAgent: navigator.userAgent }, libraryItems: items.length, modes: selection.modes, operations: selection.operations, passes: selection.passes, singleRecords: selection.singleRecords, transport: selection.transport, warmupPasses: 1, diagnostics: selection.diagnostics, storageSemantics: { javascript: "durable IndexedDB", rust: "volatile native memory cache", combined: "Rust read-through cache with durable IndexedDB fallback" }, pages: [], caches: {}, rustAvailable: false, cleanupEntries: 0 };
     let tempIds = [], tempIdbIds = [], records = [], rustItems = [];
     const cacheParity = { javascript: false, rust: false, combined: false };
     try {
@@ -3109,6 +3493,11 @@
       }
       records = detailsRows.filter(row => !row.details.compact && Array.isArray(row.details.sections));
       result.detailSample = { requested: candidates.length, found: detailsRows.length, fullRecords: records.length };
+      if (selection.diagnostics) {
+        const encoder = new TextEncoder(), sizes = records.map(row => encoder.encode(JSON.stringify(row.details)).byteLength).sort((a, b) => a - b);
+        const percentile = fraction => sizes.length ? sizes[Math.min(sizes.length - 1, Math.ceil(sizes.length * fraction) - 1)] : null;
+        result.detailSizeDistribution = { sampleKind: "full saved detail records selected across the current library; sample only, not a census", records: sizes.length, minBytes: sizes[0] ?? null, p50Bytes: percentile(0.5), p90Bytes: percentile(0.9), p95Bytes: percentile(0.95), maxBytes: sizes.at(-1) ?? null, totalBytes: sizes.reduce((sum, value) => sum + value, 0), over64KiB: sizes.filter(value => value > 64 * 1024).length, over4MiB: sizes.filter(value => value > 4 * 1024 * 1024).length, withinNativeEntryCap: sizes.filter(value => value <= 4 * 1024 * 1024).length };
+      }
       const detailSample = records[0] || null;
       const renderKeys = wants("pages") ? selection.pages.filter(key => key !== "artwork") : [];
       for (const key of renderKeys) {
@@ -3143,7 +3532,7 @@
         const sorted = samples.sort((a, b) => a - b);
         domSamples.sort((a, b) => a - b);
         mount.remove();
-        result.pages.push({ key, label: ({ dashboard: "Dashboard", library: "Games list", games: "Ongoing games", "game-details": "Game details", statistics: "Statistics", profile: "Profile", achievements: "Achievements" })[key] || key, medianMs: sorted.length ? sorted[Math.floor(sorted.length / 2)] : null, minMs: sorted.length ? sorted[0] : null, maxMs: sorted.at(-1) || null, domMedianMs: domSamples.length ? domSamples[Math.floor(domSamples.length / 2)] : null, domMaxMs: domSamples.at(-1) || null, nodeCount, htmlBytes, passes: samples.length, error });
+        result.pages.push({ key, label: ({ dashboard: "Dashboard", library: "Games list", games: "Ongoing games", "game-details": "Game details", statistics: "Statistics", profile: "Profile", achievements: "Achievements" })[key] || key, medianMs: sorted.length ? sorted[Math.floor(sorted.length / 2)] : null, minMs: sorted.length ? sorted[0] : null, p95Ms: sorted.length ? sorted[Math.ceil(sorted.length * 0.95) - 1] : null, maxMs: sorted.at(-1) || null, passMs: [...samples], domMedianMs: domSamples.length ? domSamples[Math.floor(domSamples.length / 2)] : null, domP95Ms: domSamples.length ? domSamples[Math.ceil(domSamples.length * 0.95) - 1] : null, domMaxMs: domSamples.at(-1) || null, domPassMs: [...domSamples], nodeCount, htmlBytes, passes: samples.length, error });
         update(`Measured ${key} page…`); await new Promise(resolve => setTimeout(resolve, 0));
       }
       if (wants("pages") && selection.pages.includes("artwork")) {
@@ -3156,11 +3545,12 @@
           elapsed.push(performance.now() - before); hitCounts.push(hits.length);
         }
         elapsed.sort((a, b) => a - b);
-        result.pages.push({ key: "artwork", label: "Saved artwork cache", medianMs: elapsed[Math.floor(elapsed.length / 2)] || 0, minMs: elapsed[0] || 0, maxMs: elapsed.at(-1) || 0, entryCount: entries.length, cacheHits: hitCounts.at(-1) || 0, passes: elapsed.length, error: readArtwork ? "" : "IndexedDB artwork store unavailable" });
+        result.pages.push({ key: "artwork", label: "Saved artwork cache", medianMs: elapsed[Math.floor(elapsed.length / 2)] || 0, minMs: elapsed[0] || 0, p95Ms: [...elapsed].sort((a, b) => a - b)[Math.ceil(elapsed.length * 0.95) - 1] || 0, maxMs: elapsed.at(-1) || 0, passMs: [...elapsed], entryCount: entries.length, cacheHits: hitCounts.at(-1) || 0, passes: elapsed.length, error: readArtwork ? "" : "IndexedDB artwork store unavailable" });
       }
 
       if (selection.modes.length && cacheOperations && records.length) {
         const native = window.SplitAppRustDataCore, stats = await native?.stats?.() || { available: false };
+        result.nativeCacheStats = stats;
         result.rustAvailable = Boolean(stats.available);
         const availableBytes = Math.max(0, Number(stats.budgetBytes) - Number(stats.usedBytes)), availableEntries = Math.max(0, Math.min(256, 256 - Number(stats.entries)));
         const needsNative = stats.available && selection.modes.some(mode => mode !== "javascript");
@@ -3276,7 +3666,8 @@
             await native.removeDetailsBatch(keys);
           }
           if (selection.modes.includes("combined") && (wants("batch-read") || wants("single-read"))) {
-            const combinedItems = rows.map((row, index) => ({ ...row.item, id: idbKeys[index], metadataFetchedAt: row.item.metadataFetchedAt || row.details.fetchedAt || row.details.facts?.fetchedAt, cachedDetails: row.details }));
+            // Benchmark title rows intentionally omit JavaScript details to model a process-cold open.
+            const combinedItems = rows.map((row, index) => ({ ...row.item, id: idbKeys[index], metadataFetchedAt: row.item.metadataFetchedAt || row.details.fetchedAt || row.details.facts?.fetchedAt }));
             const readCombinedBatch = async items => {
               let timing = null;
               const values = await native.getDetailsBatch(items, undefined, value => { timing = value; }, selection.transport), missing = [];
@@ -3325,6 +3716,16 @@
         }
       }
       result.validation = { method: "canonical full-record JSON equality on selected cache warm-ups and combined cold read-through", cachePaths: Object.fromEntries(selection.modes.filter(mode => cacheOperations).map(mode => [mode, cacheParity[mode]])) };
+      result.nativeCacheStats = await window.SplitAppRustDataCore?.stats?.() || { available: false };
+      result.transportUsage = window.SplitAppRustDataCore?.getDiagnostics?.() || { lastRead: "unavailable" };
+      result.requestedTransport = selection.transport;
+      try { const battery = await navigator.getBattery?.(); result.powerState = battery ? { available: true, charging: Boolean(battery.charging), level: Number(battery.level) } : { available: false }; } catch (_) { result.powerState = { available: false }; }
+      const summarizePasses = values => { const sorted = (values || []).map(Number).filter(Number.isFinite).sort((a, b) => a - b); return sorted.length ? { p50: sorted[Math.floor(sorted.length / 2)], p95: sorted[Math.ceil(sorted.length * 0.95) - 1], max: sorted.at(-1), passes: sorted } : null; };
+      result.passSummaries = Object.fromEntries(Object.entries(result.caches).map(([mode, row]) => [mode, Object.fromEntries(["writePassMs", "singleWritePassMs", "readPassMs", "singleReadPassMs"].map(key => [key, summarizePasses(row[key])]).filter(([, value]) => value))]));
+      const priorRun = performanceBenchmark.result;
+      result.baselineComparison = priorRun?.device?.userAgent === result.device.userAgent && priorRun?.device?.platform === result.device.platform && priorRun?.device?.cores === result.device.cores ? { at: priorRun.at, sameDevice: true, metrics: Object.fromEntries(Object.entries(result.passSummaries).map(([mode, fields]) => [mode, Object.fromEntries(Object.entries(fields).map(([field, current]) => { const previous = priorRun.passSummaries?.[mode]?.[field]; return [field, previous?.p50 > 0 ? { p50ChangePercent: (current.p50 - previous.p50) / previous.p50 * 100, flag: Math.abs((current.p50 - previous.p50) / previous.p50) >= 0.1 } : null]; }).filter(([, value]) => value))])) } : { sameDevice: false, metrics: {} };
+      result.productionFlow = result.caches.combined ? { warmReadPasses: result.caches.combined.singleReadPassMs || [], coldScenario: "Rust cache miss → IndexedDB detail read → Rust refill", coldReadThroughMs: result.caches.combined.coldReadThroughMs, refillMs: result.caches.combined.refillWriteMs } : null;
+      result.detailReadDiagnostics = { reads: detailReadDiagnostics.reads.slice(), bypasses: { ...detailReadDiagnostics.bypasses }, ringLimit: detailReadDiagnostics.limit };
       result.memory = await window.SplitAppRustDataCore?.memoryStats?.() || null;
       result.durationMs = performance.now() - started;
       performanceBenchmark = { running: false, phase: "", result, error: "", tab: "results" };
@@ -3348,10 +3749,40 @@
   }
 
   const rustDetailWarmIds = new Set();
+  const hydratedDetails = new Map(); // Full JS detail objects, oldest opened first.
+  const hydratedDetailKeep = () => prefs.detailCacheMode === "rust" ? 0 : ({ auto: 2, low: 1, minimum: 0, off: 6 }[prefs.libraryMemory] ?? 2);
+  function releaseHydratedDetails() {
+    if (prefs.detailCacheMode === "javascript") return;
+    const keep = hydratedDetailKeep();
+    for (const [id, details] of [...hydratedDetails]) {
+      if (hydratedDetails.size <= keep) break;
+      if (page === "details" && String(detailItemId) === id) continue;
+      const item = itemById(id);
+      if (item?.cachedDetails === details) item.cachedDetails = undefined;
+      hydratedDetails.delete(id);
+    }
+  }
+  function rememberHydratedDetails(item, details = item?.cachedDetails) {
+    if (!item || !details || prefs.detailCacheMode === "javascript") return;
+    const id = String(item.id);
+    hydratedDetails.delete(id); hydratedDetails.set(id, details);
+    releaseHydratedDetails();
+  }
+  function indexExistingHydratedDetails() {
+    for (const item of items) if (item?.cachedDetails && !item.cachedDetails.compact) {
+      const id = String(item.id);
+      hydratedDetails.delete(id); hydratedDetails.set(id, item.cachedDetails);
+    }
+    releaseHydratedDetails();
+  }
   async function getWarmRustDetails(item) {
     const id = String(item?.id ?? "");
-    if (!id || prefs.detailCacheMode === "javascript" || !rustDetailWarmIds.has(id)) return null;
+    if (!id) { recordDetailBypass("invalid-id"); return null; }
+    if (prefs.detailCacheMode === "javascript") { recordDetailBypass("rust-mode-off"); return null; }
+    if (!rustDetailWarmIds.has(id)) { recordDetailBypass("not-warm"); return null; }
+    const started = performance.now();
     const value = await window.SplitAppRustDataCore?.getDetails?.(item);
+    recordDetailRead(value ? "rust" : "rust-miss", item, started, value, Boolean(window.SplitAppRustDataCore?.revisionOf?.(item, item?.cachedDetails)));
     if (!value) rustDetailWarmIds.delete(id);
     return value;
   }
@@ -3365,25 +3796,41 @@
     } else rustDetailWarmIds.delete(id);
     return Boolean(cached);
   }
+  function scheduleRustDetailRefill(item, details) {
+    const write = () => cacheRustDetails(item, details).catch(() => {});
+    if (page === "details" && String(detailItemId) === String(item?.id ?? "") && typeof requestAnimationFrame === "function") requestAnimationFrame(() => requestAnimationFrame(write));
+    else if (typeof requestIdleCallback === "function") requestIdleCallback(write, { timeout: 1000 });
+    else setTimeout(write, 0);
+  }
   async function loadDetails({ force = false } = {}) {
     const isPreview = Boolean(detailPreview);
     const item = detailPreview || itemById(detailItemId);
     const requestId = ++detailRequest; detailError = "";
     if (!item) { detailLoading = false; render(); return; }
+    if (!isPreview && item.cachedDetails) recordDetailRead("javascript", item, performance.now(), item.cachedDetails, Boolean(window.SplitAppRustDataCore?.revisionOf?.(item, item.cachedDetails)));
     if (!isPreview && !item.cachedDetails) {
       try {
+        const revisionPresent = Boolean(window.SplitAppRustDataCore?.revisionOf?.(item, item?.cachedDetails));
+        if (!revisionPresent) recordDetailBypass("no-revision");
+        if (!window.SplitAppRustDataCore?.getDetails) recordDetailBypass("transport-unavailable");
         let cached = await getWarmRustDetails(item);
         if (!cached) {
+          const idbStarted = performance.now();
           cached = await window.SplitAppIDB?.getDetails?.(item.id);
-          if (cached && !cached.compact && prefs.detailCacheMode !== "javascript") cacheRustDetails(item, cached).catch(() => {});
+          recordDetailRead("indexeddb", item, idbStarted, cached, revisionPresent);
+          if (cached && !cached.compact && prefs.detailCacheMode !== "javascript") scheduleRustDetailRefill(item, cached);
         }
         if (requestId !== detailRequest || page !== "details") return;
         if (cached) {
           item.cachedDetails = cached;
+          rememberHydratedDetails(item, cached);
+          item.metadataFetchedAt = item.metadataFetchedAt || cached.fetchedAt || cached.facts?.fetchedAt || Date.now();
+          persistDetailListFacts(item, cached);
           item.facts = mergeFacts(item.facts, cached.facts);
           item.description = cached.description || item.description;
           item.image = item.customCover || cached.portraitImage || cached.image || item.image;
           item.backdrop = cached.landscapeImage || cached.backgroundImage || item.backdrop;
+          persist({ ids: [item.id] });
         }
       } catch (_) {}
     }
@@ -3446,6 +3893,9 @@
           };
           if (upgradedToMix) applyMixIdentity(item, loaded);
           item.cachedDetails = loaded; item.trailersTriedAt = Date.now();
+        rememberHydratedDetails(item, loaded);
+          item.metadataFetchedAt = loaded?.fetchedAt || loaded?.facts?.fetchedAt || Date.now();
+          persistDetailListFacts(item, loaded);
           if (item.metadataSource === "mix") {
             item.mixSources = loaded.mixSources || item.mixSources;
             item.mixSourceKeys = loaded.facts?.sources || item.mixSourceKeys || [];
@@ -3458,7 +3908,7 @@
           Object.assign(item, tracking);
           applyDefaultGoal(item); ensureCoverGallery(item);
           item.updatedAt = Date.now();
-          persist({ ids: [item.id] }).then(() => prefs.detailCacheMode !== "javascript" ? cacheRustDetails(item, loaded) : false).catch(error => recordLog("warning", `Could not save cached details for ${item.title}: ${error?.message || error}`));
+          persist({ ids: [item.id] }).then(() => { if (prefs.detailCacheMode !== "javascript") scheduleRustDetailRefill(item, loaded); }).catch(error => recordLog("warning", `Could not save cached details for ${item.title}: ${error?.message || error}`));
           window.SplitAppBackend?.loadItemImages?.(item).then(localImageData => {
             if (requestId === detailRequest && page === "details" && Object.keys(localImageData || {}).length) { item.localImageData = localImageData; render(); }
           }).catch(() => {});
@@ -3813,13 +4263,18 @@
     }
     const ratingChange = key === "ratingFormat" && value !== prefs.ratingFormat ? convertRatingScale(prefs.ratingFormat === "10-point" ? 10 : 5, value === "10-point" ? 10 : 5) : null;
     prefs[key] = value;
+    if (key === "artworkFormat") { packBackfill.autoTries = 0; if (value !== "images") scheduleAutoPackBackfill(10000); }
+    if (key === "detailCacheMode") {
+      if (value === "javascript") hydratedDetails.clear();
+      else indexExistingHydratedDetails();
+    }
     if (key === "libraryMemory") {
       trimThumbCache();
       rustDetailWarmIds.clear();
+      releaseHydratedDetails();
       Promise.resolve(window.SplitAppRustDataCore?.configure(value)).catch(error => recordLog("warning", `Could not configure the native detail cache: ${error?.message || error}`));
     }
     if (key === "detailCacheMode" && value === "javascript") { rustDetailWarmIds.clear(); Promise.resolve(window.SplitAppRustDataCore?.clear?.()).catch(() => {}); }
-    if (key === "imageCacheMaxEntries") window.SplitAppIDB?.trimThumbs?.(value).catch(() => {});
     if (ratingChange?.length) persist({ ids: ratingChange });
     if (key === "bottomBarBackground" && value !== "transparent") prefs.bottomBarTransparency = 100;
     persist({ meta: true, urgent: /^profile(Cover|Avatar)/.test(key) }); applyPreferences();
@@ -3885,7 +4340,7 @@
       progressIncrement: { 1: "signal-low", 5: "signal-medium", 10: "signal-high" },
       backupSchedule: { never: "calendar-x", daily: "calendar-days" },
       backupRetention: { 3: "archive", 5: "archive-restore", 10: "boxes", 20: "warehouse" },
-      folderSyncDelay: { 0: "zap", 30: "timer", 60: "alarm-clock", 300: "hourglass" },
+      folderSyncDelay: { 0: "zap", 5: "zap", 30: "timer", 60: "alarm-clock", 300: "hourglass" },
       maximumBackupSize: { 250: "hard-drive-download", 1000: "hard-drive", 5000: "server", 0: "infinity" },
       metadataMode: { online: "globe", offline: "wifi-off" },
       metadataRefreshInterval: { daily: "calendar-check", weekly: "calendar-range", monthly: "calendar-days", never: "calendar-x" },
@@ -4150,7 +4605,7 @@
     }).filter(item => item.title) };
   }
   // A restored game keeps what it was saved with; only a game with no saved details gets fetched again.
-  const hasSavedMetadata = item => Boolean(item?.cachedDetails || item?.facts?.fetchedAt || item?.mixSources?.length);
+  const hasSavedMetadata = item => Boolean(item?.cachedDetails || item?.detailsStore || item?.metadataFetchedAt || item?.fullDetailsAt || item?.facts?.fetchedAt || item?.mixSources?.length || item?.facts?.sources?.length);
   // Games already in the library keep their data, but blanks (rating, favourite, progress, sources…) are filled from the backup.
   const RESTORE_FILL_FIELDS = ["rating", "ratingExact", "favorite", "progress", "goal", "completionTarget", "completionTargetHours", "metadataSource", "providerId", "originKeys", "originYear", "mixSources", "mixSourceKeys", "facts", "cachedDetails", "url", "description", "image", "backdrop", "year", "localThumbnailData", "localPortraitData", "localLandscapeData"];
   const isRestoreValueEmpty = value => value == null || value === "" || value === 0 || value === false || (Array.isArray(value) && !value.length) || (typeof value === "object" && !Array.isArray(value) && !Object.keys(value).length);
@@ -4626,7 +5081,7 @@
     const enabled = enabledGameSourceKeys();
     const pick = {
       syncRunNeeded: () => games.filter(item => needsMixSync(item, enabled)),
-      syncRunMissing: () => games.filter(item => !item.cachedDetails),
+      syncRunMissing: () => games.filter(item => !hasSavedMetadata(item)),
       syncRunFailed: () => games.filter(item => item.mixFailedAt),
       syncRunAll: () => games
     }[key]; if (!pick) return false;
@@ -6049,7 +6504,7 @@
   // A game needs a (re)sync when it was never fetched, a newly enabled source hasn't been tried on it, it is older than
   // the refresh interval, or a previous attempt failed more than a few hours ago. Everything else is skipped.
   function needsMixSync(item, enabled = enabledGameSourceKeys()) {
-    if (!item.cachedDetails) return !item.mixFailedAt || Date.now() - item.mixFailedAt > 6 * 3600000;
+    if (!hasSavedMetadata(item)) return !item.mixFailedAt || Date.now() - item.mixFailedAt > 6 * 3600000;
     // Merged with a source that is switched off right now: leave it alone until that source is back (its data stays).
     if (Object.keys(item.sourceIds || {}).some(key => !enabled.includes(key))) return false;
     if (item.mixFailedAt && Date.now() - item.mixFailedAt > 30 * 60000) return true; // a known source didn't answer last time
@@ -6057,7 +6512,7 @@
     const tried = new Set(item.mixCheckedSources || [...(item.mixSourceKeys || []), ...(item.facts?.sources || [])]);
     if (enabled.some(key => !tried.has(key) && !item.mixSkip?.[key])) return true;
     const maxAge = { daily: 86400000, weekly: 604800000, monthly: 2592000000, never: Infinity }[prefs.metadataRefreshInterval] ?? 604800000;
-    const stamp = Number(item.mixCheckedAt || item.cachedDetails?.fetchedAt || item.facts?.fetchedAt) || 0;
+    const stamp = Number(item.mixCheckedAt || item.metadataFetchedAt || item.cachedDetails?.fetchedAt || item.facts?.fetchedAt) || 0;
     return !stamp || Date.now() - stamp >= maxAge;
   }
   let upToDateAt = 0;
@@ -6067,7 +6522,7 @@
     const enabled = enabledGameSourceKeys(), force = Date.now() - upToDateAt < 20000;
     const games = items.filter(item => item.category === "game" && !active.has(item.id));
     const scope = prefs.syncScope || "needed";
-    const pending = scope === "all" || force ? games : scope === "missing" ? games.filter(item => !item.cachedDetails) : games.filter(item => needsMixSync(item, enabled));
+    const pending = scope === "all" || force ? games : scope === "missing" ? games.filter(item => !hasSavedMetadata(item)) : games.filter(item => needsMixSync(item, enabled));
     if (force) pending.forEach(item => delete item.mixNoMatch); // a deliberate full re-check searches every source again (saved ids are still fetched directly)
     if (!pending.length) { upToDateAt = Date.now(); toast(active.size ? "Sync is already running." : games.length ? (scope === "missing" ? "Every game already has data." : "Everything is up to date. Pull again to re-check all games.") : "No games to sync."); return; }
     upToDateAt = 0;
@@ -6397,18 +6852,22 @@
       if (full === false) finishStartup(false);
       else if (full) { initializeAchievementAwards(); if (libraryStamp() !== before) { applyPreferences(); render(); } } // keep scroll position when nothing changed
       if (full) checkLibraryDrift();
+      if (nativeAndroid) primeThumbUrls().catch(() => {});
+      scheduleAutoPackBackfill();
       setTimeout(() => {
         fillThumbCache();
-        window.SplitAppBackend?.cacheLibraryImages?.(items).catch(() => {});
+        window.SplitAppBackend?.cacheLibraryImages?.(items, { shouldContinue: () => page !== "details" }).catch(() => {});
       }, 1500);
       return;
     }
     const full = await restoreNativeData();
     finishStartup(full);
     if (full) checkLibraryDrift();
+    if (nativeAndroid && full) primeThumbUrls().catch(() => {});
+    if (full) scheduleAutoPackBackfill();
     setTimeout(() => {
       fillThumbCache();
-      if (full) window.SplitAppBackend?.cacheLibraryImages?.(items).catch(() => {});
+      if (full) window.SplitAppBackend?.cacheLibraryImages?.(items, { shouldContinue: () => page !== "details" }).catch(() => {});
     }, 3000);
   }).catch(error => {
     console.error("SavePoint startup restore failed", error);

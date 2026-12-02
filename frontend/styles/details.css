@@ -18,7 +18,7 @@
 .detail-page-heading strong { position:absolute; left:50%; transform:translateX(-50%); color:var(--legacy-text); font-size:.95rem; }
 .detail-delete-button { display:grid; place-items:center; width:38px; height:38px; border:0; border-radius:50%; background:transparent; color:#ef4444; }
 .detail-delete-button svg { width:19px; height:19px; }
-.detail-toolbar { margin: 0 0 2px; }
+
 .detail-edit-form { display:grid; gap:12px; padding:15px; border:1px solid var(--line); border-radius:18px; background:var(--surface); box-shadow:var(--shadow); }
 .detail-edit-form label { display:grid; gap:6px; color:var(--muted); font-size:.8rem; font-weight:600; }
 .detail-edit-form input,.detail-edit-form select { width:100%; min-height:40px; padding:8px 10px; border:1px solid var(--line); border-radius:10px; background:var(--surface-2); color:var(--legacy-text); font:inherit; }
@@ -69,16 +69,7 @@
 .detail-progress-card .progress-line { height: 7px; background: color-mix(in srgb, var(--line) 78%, transparent); }
 .detail-progress-card .progress-line span { background: linear-gradient(90deg, var(--accent), #38bdf8); }
 .detail-progress-card small { display: block; margin-top: 7px; }
-.detail-purchase-card { display:grid; grid-template-columns:minmax(0,1fr) 1fr; overflow:hidden; border:1px solid var(--line); border-radius:19px; background:var(--surface); box-shadow:var(--shadow); }
-.detail-purchase-art { width:100%; height:100%; min-height:150px; }
-.detail-purchase-art img { display:block; width:100%; height:100%; min-height:150px; object-fit:cover; }
-.detail-purchase-copy { display:grid; align-content:center; gap:10px; padding:16px; }
-.detail-purchase-copy h3 { margin:0; font-size:1.05rem; line-height:1.3; }
-.detail-purchase-copy h3 span { color:var(--muted); font-weight:500; }
-.detail-purchase-copy p { margin:0; color:var(--legacy-secondary); font-size:.82rem; line-height:1.5; }
-.detail-purchase-actions { display:flex; align-items:center; gap:10px; }
-.detail-purchase-actions strong { flex:none; font-size:.95rem; }
-.detail-purchase-actions .button { flex:1; text-align:center; text-decoration:none; }
+
 .detail-section h3 { margin: 0 0 10px; color: var(--muted); font: 700 .72rem var(--font-heading); letter-spacing: .09em; text-transform: uppercase; }
 .detail-section .detail-description { color: var(--legacy-secondary); font-size: .91rem; line-height: 1.65; }
 .detail-facts { gap: 0; }
@@ -112,9 +103,7 @@
 .detail-source-item strong { display: block; color: var(--legacy-text); font-size: .86rem; line-height: 1.35; }
 .detail-source-item small { display: block; margin-top: 4px; color: var(--muted); font-size: .72rem; }
 .detail-source-item p { margin: 6px 0 0; color: var(--legacy-secondary); font-size: .78rem; line-height: 1.5; }
-.detail-source-link-card { color: inherit; text-decoration: none; }
-.detail-source-link-card .detail-source-item { transition: border-color var(--speed), transform var(--speed); }
-.detail-source-link-card:hover .detail-source-item { border-color: var(--accent); transform: translateY(-1px); }
+
 .episode-toggle { margin-top: 8px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--accent-text,var(--accent)); font-size: .72rem; font-weight: 650; cursor: pointer; }
 .episode-toggle.is-watched { border-color: color-mix(in srgb, #22c55e 45%, var(--line)); background: color-mix(in srgb, #22c55e 14%, var(--surface)); color: #4ade80; }
 .detail-gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -178,9 +167,7 @@ body[data-theme="light"] .episode-toggle.is-watched { color: #15803d; }
   .detail-hero .detail-image, .detail-image-placeholder { width: 82px; height: 116px; }
   .detail-cover-trigger { width:82px; height:116px; }
   .detail-hero-copy h2 { font-size: 1.16rem; }
-  .detail-toolbar .button { flex: 1 1 auto; }
-  .detail-purchase-card { grid-template-columns:1fr; }
-  .detail-purchase-art,.detail-purchase-art img { max-height:180px; min-height:0; }
+
   .detail-image-modal { gap:10px; padding-right:12px; padding-left:12px; }
   .detail-image-modal-nav { width:42px; height:42px; }
   .detail-image-toolbar-actions { gap:6px; }

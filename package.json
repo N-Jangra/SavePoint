@@ -1,6 +1,6 @@
 {
   "name": "savepoint",
-  "version": "0.2.13",
+  "version": "0.2.3",
   "description": "SavePoint media tracker",
   "main": "frontend/app.js",
   "scripts": {
@@ -10,7 +10,10 @@
     "test": "node --test tests/*.test.js",
     "cap:sync": "cap sync",
     "cap:add": "cap add android",
-    "cap:open": "cap open android"
+    "cap:open": "cap open android",
+    "lint": "eslint frontend",
+    "pretest": "npm run lint",
+    "sweep:device": "node scripts/device-sweep.js"
   },
   "dependencies": {
     "@capacitor/android": "^6.2.2",
@@ -18,7 +21,10 @@
     "@capacitor/core": "^6.2.2"
   },
   "devDependencies": {
-    "@capacitor/cli": "^6.2.2"
+    "@capacitor/cli": "^6.2.2",
+    "eslint": "^9.15.0",
+    "globals": "^15.12.0",
+    "ws": "8.18.0"
   },
   "author": "SavePoint Team",
   "license": "Apache-2.0"

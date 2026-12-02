@@ -4,7 +4,7 @@
   const titleCollator = new Intl.Collator(undefined, { sensitivity: "base" });
   window.SplitAppLibrary = Object.freeze({
     create(context) {
-      const { prefs, items, activeCategory, category, labelCategory, esc } = context;
+      const { prefs, items, activeCategory, category, labelCategory, esc, isLocalImageUrlAvailable } = context;
       return { card, filteredItems, listOrEmpty, dashboardItems, countItems };
   function card(item) {
     const cat = category(item.category), progress = Math.max(0, Number(item.progress) || 0), goal = Math.max(0, Number(item.goal) || 0, Number(item.completionTargetHours) || 0);
@@ -22,10 +22,14 @@
       const genres = displayValue(item.facts?.genres || item.cachedDetails?.genres || item.cachedDetails?.genre || fieldValue(/^(genre|genres)$/i));
       const subtitle = [developers, genres].filter(Boolean).join(" · ");
     const useLandscape = ["detailed-grid", "compact-grid"].includes(prefs.dashboardView);
+    const usableLocal = value => Boolean(value) && (!/^blob:/i.test(String(value)) || isLocalImageUrlAvailable?.(value));
+    const localLandscape = usableLocal(item.localLandscapeData) ? item.localLandscapeData : "";
+    const localPortrait = usableLocal(item.localPortraitData) ? item.localPortraitData : "";
+    const localThumbnail = usableLocal(item.localThumbnailData) ? item.localThumbnailData : "";
     const thumbnail = item.customCover ? item.customCover : useLandscape
-      ? item.localLandscapeData || item.localImageData?.backdrop || item.localImageData?.["cachedDetails.landscapeImage"] || item.backdrop || item.cachedDetails?.landscapeImage || item.cachedDetails?.backgroundImage || item.localPortraitData || item.localThumbnailData || item.image
-      : item.localPortraitData || item.localThumbnailData || item.localImageData?.image || item.localImageData?.["cachedDetails.portraitImage"] || item.cachedDetails?.portraitImage || item.image;
-    const localPending = Boolean(!item.customCover && (useLandscape ? !item.localLandscapeData : !item.localPortraitData && !item.localThumbnailData) && (item.thumbnailPath || item.localImageFiles?.length));
+      ? localLandscape || item.localImageData?.backdrop || item.localImageData?.["cachedDetails.landscapeImage"] || item.backdrop || item.cachedDetails?.landscapeImage || item.cachedDetails?.backgroundImage || localPortrait || localThumbnail || item.image
+      : localPortrait || localThumbnail || item.localImageData?.image || item.localImageData?.["cachedDetails.portraitImage"] || item.cachedDetails?.portraitImage || item.image;
+    const localPending = Boolean(!item.customCover && (useLandscape ? !localLandscape : !localPortrait && !localThumbnail) && (item.thumbnailPath || item.localImageFiles?.length));
     const showArtwork = prefs.showThumbnails && Boolean(thumbnail || localPending);
     const art = `${showArtwork ? `<img data-deferred-image data-lazy-src="${esc(thumbnail || "")}"${localPending ? ` data-local-item-id="${esc(item.id)}" data-local-image-mode="${useLandscape ? "landscape" : "portrait"}"` : ""} alt="" loading="lazy" decoding="async" fetchpriority="low" onerror="this.hidden=true;this.nextElementSibling.hidden=false">` : ""}<span class="item-art-fallback" aria-hidden="true"${showArtwork ? " hidden" : ""}>${esc(cat?.icon || "✦")}</span>`;
     const accent = prefs.categoryColors[item.category] || cat?.color || prefs.mainColor;
