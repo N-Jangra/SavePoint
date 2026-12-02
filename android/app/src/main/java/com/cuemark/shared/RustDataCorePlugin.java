@@ -9,6 +9,7 @@ import android.os.Looper;
 import android.util.Log;
 import android.util.Base64;
 import android.webkit.WebView;
+import android.webkit.JavascriptInterface;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -22,6 +23,7 @@ import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 
 import org.json.JSONObject;
+import org.json.JSONArray;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -35,6 +37,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.Map;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
@@ -44,7 +49,10 @@ public final class RustDataCorePlugin extends Plugin {
     private static final String TAG = "CueMarkRustDataCore";
     private static final String DIRECT_BRIDGE_NAME = "RustDataCoreDirect";
     private static final int DIRECT_MAX_FRAME_BYTES = 4 * 1024 * 1024 + 5;
+    private static final int DIRECT_SINGLE_SYNC_MAX_BYTES = 64 * 1024;
+    private static final String DIRECT_SYNC_NAME = "RustDataCoreSync";
     private static final Set<WebView> DIRECT_WEBVIEWS = Collections.newSetFromMap(new WeakHashMap<>());
+    private static final Map<WebView, DirectSyncBridge> DIRECT_SYNC_BRIDGES = new WeakHashMap<>();
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
     private static final boolean AVAILABLE = loadLibrary();
     private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor(r -> {
@@ -64,6 +72,8 @@ public final class RustDataCorePlugin extends Plugin {
     private static native long nativeSetBudget(long bytes);
     private static native boolean nativePutDetail(String key, String revision, String json);
     private static native String nativeGetDetail(String key, String revision);
+    private static native long nativeGetDetailSize(String key, String revision);
+    private static native String nativeGetDetailSmall(String key, String revision, long maxBytes);
     private static native String nativePutDetailBatch(String rowsJson);
     private static native String nativeGetDetailBatch(String rowsJson);
     private static native byte[] nativePutDetailBatchDirect(byte[] rowsJson);
@@ -83,12 +93,19 @@ public final class RustDataCorePlugin extends Plugin {
         if (webView == null || !WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
                 || !WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_ARRAY_BUFFER)) return;
         synchronized (DIRECT_WEBVIEWS) {
+            DirectSyncBridge syncBridge = DIRECT_SYNC_BRIDGES.get(webView);
+            if (syncBridge == null) {
+                syncBridge = new DirectSyncBridge();
+                webView.addJavascriptInterface(syncBridge, DIRECT_SYNC_NAME);
+                DIRECT_SYNC_BRIDGES.put(webView, syncBridge);
+            }
             if (DIRECT_WEBVIEWS.contains(webView)) return;
+            DirectSyncBridge registeredSyncBridge = syncBridge;
             try {
                 WebViewCompat.addWebMessageListener(webView, DIRECT_BRIDGE_NAME,
                         Collections.singleton("https://localhost"), (view, message, origin, isMainFrame, reply) -> {
                             if (!isMainFrame || !isTrustedAppOrigin(origin) || message.getType() != WebMessageCompat.TYPE_ARRAY_BUFFER) return;
-                            handleDirectBatch(message.getArrayBuffer(), reply);
+                            handleDirectBatch(message.getArrayBuffer(), reply, registeredSyncBridge);
                         });
                 DIRECT_WEBVIEWS.add(webView);
                 Log.i(TAG, "Experimental binary Rust transport installed for https://localhost");
@@ -121,20 +138,35 @@ public final class RustDataCorePlugin extends Plugin {
     }
 
     /** Binary frame: uint32 request id, uint8 operation (1=put, 2=get, 3=gzip put, 4=gzip response), UTF-8 JSON body. */
-    private static void handleDirectBatch(byte[] frame, JavaScriptReplyProxy reply) {
+    private static void handleDirectBatch(byte[] frame, JavaScriptReplyProxy reply, DirectSyncBridge syncBridge) {
         if (frame == null || frame.length < 5 || frame.length > DIRECT_MAX_FRAME_BYTES) return;
         ByteBuffer request = ByteBuffer.wrap(frame).order(ByteOrder.LITTLE_ENDIAN);
         int requestId = request.getInt();
         byte operation = request.get();
-        if (operation < 1 || operation > 4) return;
+        if (operation < 0 || operation > 6) return;
         byte[] body = new byte[frame.length - 5];
         request.get(body);
+        if (operation == 0) { replyDirect(requestId, 0, syncBridge.tokenPayload(), reply); return; }
         EXECUTOR.execute(() -> {
             long started = System.nanoTime();
             byte[] resultBytes;
             boolean compressedResponse = false;
             try {
-                if (operation == 1 || operation == 3) {
+                if (operation == 5) {
+                    JSONArray row = new JSONArray(new String(body, StandardCharsets.UTF_8));
+                    if (row.length() != 3) throw new IllegalArgumentException("Single write requires key, revision and detail");
+                    String key = row.getString(0), revision = row.getString(1);
+                    JSONObject details = row.getJSONObject(2);
+                    if (key.length() > 512 || revision.length() > 256 || details.optBoolean("compact", false)) throw new IllegalArgumentException("Invalid single detail write");
+                    resultBytes = Boolean.toString(nativePutDetail(key, revision, details.toString())).getBytes(StandardCharsets.UTF_8);
+                } else if (operation == 6) {
+                    JSONArray row = new JSONArray(new String(body, StandardCharsets.UTF_8));
+                    if (row.length() != 2) throw new IllegalArgumentException("Single read requires key and revision");
+                    String key = row.getString(0), revision = row.getString(1);
+                    if (key.length() > 512 || revision.length() > 256) throw new IllegalArgumentException("Invalid single detail key");
+                    String detail = nativeGetDetail(key, revision);
+                    resultBytes = (detail == null ? "null" : detail).getBytes(StandardCharsets.UTF_8);
+                } else if (operation == 1 || operation == 3) {
                     resultBytes = nativePutDetailBatchDirect(operation == 3 ? inflateDirectBatch(body) : body);
                 } else {
                     resultBytes = nativeGetDetailBatchDirect(body);
@@ -149,15 +181,35 @@ public final class RustDataCorePlugin extends Plugin {
                 catch (Exception ignored) { resultBytes = "{\"error\":\"Rust batch operation failed\"}".getBytes(StandardCharsets.UTF_8); }
             }
             double nativeMs = (System.nanoTime() - started) / 1_000_000.0;
-            if (resultBytes.length > 4 * 1024 * 1024) resultBytes = "{\"error\":\"Rust batch response exceeds 4 MiB\"}".getBytes(StandardCharsets.UTF_8);
-            ByteBuffer response = ByteBuffer.allocate(12 + resultBytes.length).order(ByteOrder.LITTLE_ENDIAN);
-            response.putInt(compressedResponse ? requestId | 0x80000000 : requestId).putDouble(nativeMs).put(resultBytes);
-            byte[] responseBytes = response.array();
-            MAIN_HANDLER.post(() -> {
-                try { reply.postMessage(responseBytes); }
-                catch (RuntimeException error) { Log.w(TAG, "Could not return experimental Rust batch response", error); }
-            });
+            replyDirect(compressedResponse ? requestId | 0x80000000 : requestId, nativeMs, resultBytes, reply);
         });
+    }
+
+    private static final class DirectSyncBridge {
+        private final String token;
+        DirectSyncBridge() { byte[] secret = new byte[32]; new SecureRandom().nextBytes(secret); token = Base64.encodeToString(secret, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING); }
+        byte[] tokenPayload() { try { return new JSONObject().put("token", token).toString().getBytes(StandardCharsets.UTF_8); } catch (Exception error) { return "{}".getBytes(StandardCharsets.UTF_8); } }
+        private boolean authorized(String supplied) { return supplied != null && MessageDigest.isEqual(token.getBytes(StandardCharsets.UTF_8), supplied.getBytes(StandardCharsets.UTF_8)); }
+        @JavascriptInterface public String getDetail(String supplied, String key, String revision) {
+            if (!AVAILABLE || !authorized(supplied) || key == null || revision == null || key.length() > 512 || revision.length() > 256) return "";
+            long started = System.nanoTime(); String json = nativeGetDetailSmall(key, revision, DIRECT_SINGLE_SYNC_MAX_BYTES); double nativeMs = (System.nanoTime() - started) / 1_000_000.0;
+            if ("LARGE\n".equals(json)) return json;
+            return nativeMs + "\n" + (json == null ? "null" : json);
+        }
+        @JavascriptInterface public String putDetail(String supplied, String key, String revision, String json) {
+            if (!AVAILABLE || !authorized(supplied) || key == null || revision == null || json == null || key.length() > 512 || revision.length() > 256 || json.getBytes(StandardCharsets.UTF_8).length > DIRECT_SINGLE_SYNC_MAX_BYTES) return "";
+            long started = System.nanoTime(); boolean cached = nativePutDetail(key, revision, json); double nativeMs = (System.nanoTime() - started) / 1_000_000.0;
+            return nativeMs + "\n" + (cached ? "true" : "false");
+        }
+    }
+
+    private static void replyDirect(int requestId, double nativeMs, byte[] result, JavaScriptReplyProxy reply) {
+        byte[] body = result == null ? "null".getBytes(StandardCharsets.UTF_8) : result;
+        if (body.length > 4 * 1024 * 1024) body = "{\"error\":\"Rust detail response exceeds 4 MiB\"}".getBytes(StandardCharsets.UTF_8);
+        ByteBuffer response = ByteBuffer.allocate(12 + body.length).order(ByteOrder.LITTLE_ENDIAN);
+        response.putInt(requestId).putDouble(nativeMs).put(body);
+        byte[] bytes = response.array(); Runnable post = () -> { try { reply.postMessage(bytes); } catch (RuntimeException error) { Log.w(TAG, "Could not return experimental Rust response", error); } };
+        if (Looper.myLooper() == Looper.getMainLooper()) post.run(); else MAIN_HANDLER.post(post);
     }
 
     private static String inflateBatch(String encoded) throws Exception {

@@ -25,11 +25,9 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(LaunchStatePlugin.class);
         registerPlugin(BackupFolderPlugin.class);
-        registerPlugin(CacheManagerPlugin.class);
         registerPlugin(EncryptedStorePlugin.class);
         registerPlugin(BackupSchedulerPlugin.class);
         registerPlugin(ShareIntentPlugin.class);
-        registerPlugin(WidgetPlugin.class);
         registerPlugin(ProviderConsentPlugin.class);
         registerPlugin(ScrollbarControlPlugin.class);
         registerPlugin(SyncNotificationPlugin.class);
