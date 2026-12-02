@@ -2,6 +2,74 @@
 
 All notable changes are recorded here. The project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.2.3] — 2026-12-02
+
+### Added
+
+- Per-title SPK1 artwork pack codec and focused tests, with Android append, keyed-read and lazy legacy-migration APIs. Production folder sync batches game art, cache misses refill through a raw-byte ArrayBuffer WebMessage channel (with Capacitor fallback), and migration uses the same stable keys as the loader. Cache replacements lose the persisted marker until the updated bytes are verified in the pack. Legacy image files remain as fallback pending native-device verification. The current JDK 17 / Gradle 8.2.1 debug build succeeds; ADB smoke validation remains pending.
+- Lazy migration returns only native-verified pack keys/signatures; persisted cache rows are rebuilt from those exact pack bytes, never from a stale IndexedDB blob or a separately reread legacy file. Ordinary pack refills also validate the returned signature before marking a cache row persisted.
+- Lazy migration also repairs missing or signature-mismatched keys when a partial `art.pack` already exists, instead of leaving those legacy files as a permanent fallback.
+- Native legacy migration now bounds each image read to 16 MiB, appends in batches capped at 4 MiB of image bytes, and verifies each signature and published index entry before returning it as migrated.
+- Repeated pack appends skip an unchanged latest record; every written key is checked against the requested signature and checksum before success. Replacements trigger verified dead-record compaction above the size and ratio thresholds, with the previous pack retained until the rewritten index is read back and validated. Folder sync still writes legacy image files for prior-version compatibility.
+- Pack seek reads use explicit range bounds compatible with the Android API 22 minimum; invalid or oversized record ranges fail before allocation or seek.
+- The SavePoint device spike now uses production SPK1 records, native `packAppend` / `packRead`, record byte/checksum parity, and a seek probe against its temporary production pack. Its read report separates Capacitor calls from binary WebMessage frame counts; the earlier simplified-fixture timings are preliminary and need a clean rerun.
+- Artwork trimming now removes only rows marked persisted after verification against the selected folder pack. Count-cap settings were removed; without a verified folder copy, cached artwork is retained for offline use. Without a selected folder, app-level trimming keeps the only saved artwork copy; browser/WebView origin-storage eviction remains possible.
+- Folder-backed list hydration now keeps bounded session object URLs instead of per-row base64 data URLs; the background cache warmer can read those Blob URLs into IndexedDB.
+- Storage health, Discover caching and OFF-4 are implemented; the earlier series fixture showed a preliminary single-file I/O win, but production SPK1 timing remains unverified; per-title pack source integration is present. Poster atlas work, remaining pack comparisons, device validation and the B-1 process-kill check remain open. Step 11 production pre-warming stays gated on device read-frequency evidence. Step 12's sampled size diagnostics are implemented; section storage awaits real-device data. RMX3242 checks verified Assassin's Creed II gallery restoration after cache clearing and zero missing details after restart. Discover had no cached suggestions on that device; an online seed and the broader offline matrix remain pending.
+
+- SavePoint bounds retained hydrated details by the existing library-memory setting, immediately reapplies that bound when the setting changes, and preserves the open Details page and row-level facts; reopens use the Rust hot cache or durable IndexedDB.
+- Gallery image URLs are projected onto the library row so profile art choices and locally cached gallery images remain discoverable after full detail objects are released.
+- Small single-record Rust reads can use the token-authenticated synchronous Android bridge; dedicated single-record frames avoid batch wrappers, and multi-chunk requests are bounded.
+- Rust detail-cache refill is deferred until after the current page paints. Missing-details sync scope uses saved metadata markers so a fresh restart does not queue already-saved games.
+- Rebuildable thumbnail and Discover artwork cache writes request relaxed IndexedDB durability when supported; library rows, preferences, history and saved detail records keep default durability.
+- Device benchmark reports p50/p95/max, compares against the preceding run on the same device profile with a 10% change flag, records the actual Rust read transport and available battery state, and labels the synthetic cold read-through flow.
+- Optional benchmark diagnostics report sampled full-detail size distribution (including p50/p90/p95/max and count/share above the 64 KiB synchronous-read limit) to inform later section-storage decisions; the sample is not a library census. Device and product gates are tracked in [`../pending.md`](../pending.md).
+- Storage settings report whether WebView persistent storage was granted and show the browser's origin-storage usage and quota estimate.
+- Background artwork warming reads saved details one title at a time, consolidates folder mirroring, and pauses while a Details page is open. Deferred gallery object URLs remain live until activated; Assassin's Creed II passed the cache-cleared offline screenshot check on RMX3242.
+- Local-only folder artwork repair preserves existing image files when their IndexedDB blobs or complete references are missing. The detail loader rebuilds incomplete title references from those files. Full sync removes old files only after a complete, non-empty artwork set has been written successfully.
+- Discover suggestion shelves are stored separately by source and category in versioned IndexedDB records, refresh after 24 hours, and remain visible offline with their last-updated date. Upgrade migration preserves older date-stamped localStorage shelves as stale data and removes the legacy key only after IndexedDB storage succeeds.
+- Discover shelf artwork is cached in a separate 256-image / 48 MiB IndexedDB pool, with native HTTP fallback on Android when WebView CORS blocks image reads.
+- Optional Device benchmark instrumentation records the latest 100 detail reads in memory with source, byte count, elapsed time and revision presence; Results shows Rust cache counters and bypass reasons.
+- Library memory detail release now retains a URL-only projection of gallery image sources, allowing profile art choices to recover saved local gallery images after the full detail object is released.
+- Android and package version metadata updated to 0.2.3 (Android versionCode 214).
+
+### Added (2026-12-02)
+
+- Settings → Storage → Artwork packs: a "Build artwork packs" button (progress and Stop) builds `art.pack` for existing game folders from their picture files, the same migration opening a game runs lazily. It is additive (no picture file is deleted, complete packs are skipped), pauses while the app is hidden, while you scroll or tap and during a metadata sync, and runs once automatically about a minute after start-up when the app is idle (remembered once finished; it runs again if the Artwork files setting changes). On the test device it took SavePoint from 135 to 167 of 167 games with a pack (123 built, 44 already complete, 0 failed, 5,991 picture files unchanged).
+- Settings → Storage → Artwork folder: "Check artwork folder" is a read-only scan (folder listings only, nothing written or deleted) that reports titles with a pack, with picture files only, with only a poster thumbnail and with no artwork files, the space used by packs, picture files and thumbnails, a per-category breakdown and the five largest titles. On the test device it listed all titles in about 20 s.
+- `scripts/device-sweep.js` now sweeps every route by default (including a Details page for the first title) and was run end to end on the test device.
+- Tests: CRC-32 parity with the standard check value used by `java.util.zip.CRC32`, and a "changed signature must miss" test for pack reads and migration.
+- `npm run lint` (ESLint, undefined-name check only) runs automatically before `npm test`, so a missing variable fails the build instead of showing up later as a runtime error in the app log. `scripts/device-sweep.js` (`npm run sweep:device`) opens each route on an attached device over DevTools and reports JS errors and new app-log errors.
+- Background thumbnail fill now covers every library title, not only those whose record already has a folder thumbnail path, and saved poster URLs are loaded into memory at start-up. A looked-up poster is saved to the thumbnail cache once, so later draws are cache hits.
+
+### Changed (2026-12-02)
+
+- Returning to a list from a title now draws the windowed grid once for the remembered scroll position instead of drawing the top and redrawing it, and repaints already-held posters after the move. Measured on device: the render that blocked the page on a deep return fell from about 900 ms to about 640 ms in SavePoint (and 820–940 ms to 620–750 ms in ScreenMark); a 20-round open/back loop averaged 585 ms (worst 717 ms) in SavePoint, down from 717 ms (worst 947 ms), with flat memory.
+- The folder write delay adapts to the last write: the next write waits at least 1.5x as long as the last one took (up to 30 s), so a burst of edits cannot keep a long write running back to back. A small library keeps the 5 s default; ScreenMark's 10 MB database, which takes about 19 s to stream, now waits about 30 s between writes.
+- Poster priming never loads more pictures than the Library memory setting keeps, so the minimum setting does not trim what was just loaded; synchronous decoding is limited to the pictures actually on screen.
+
+- Settings → Storage → Artwork storage: **Artwork files** (Images and packs / Images only / Packs only) and **Stored image size** (500, 800, 1000 or 1280 px for backdrops, screenshots and gallery pictures; posters stay 500 px). Images only never writes packs; Packs only stops writing new gallery image files (the poster thumbnail stays a file) and counts packed pictures as present; switching never deletes anything, and size applies to artwork saved from now on.
+- Folder Sync Delay defaults to 5 seconds (new 5 s option; the old 30 s default moves to 5 s once), so ordinary edits reach the selected folder sooner. Measured on device: a favourite toggle was in the folder about 5 s later.
+- Preference-only saves write the selected folder immediately instead of waiting out Folder Sync Delay, so a preference changed just before the app is killed is still there on relaunch (the folder is the source of truth on start).
+- Library, Games and Favorites grids reuse their tiles by title id instead of rebuilding every poster on each scroll step; posters already in memory paint synchronously, the first visible posters load eagerly, and the saved thumbnail is consulted before the folder or the network.
+- Background artwork work (folder warm-up, mirroring) yields to on-screen reads and pauses while you scroll or tap; the warm-up after leaving Details starts 2.5 s later; a game with a few uncached pictures tries the folder once per session instead of on every open.
+- Opening a title no longer waits on the folder for work that can run in the background. The games folder index is kept for ten minutes and refreshed when a game is not found, instead of being thrown away on every save, which removes about 1.2 s of folder listing from opening a title after an edit.
+
+### Fixed (2026-12-02)
+
+- The JavaScript pack codec used by the tests and the device spike now escapes `/` in record headers like Android's `org.json`, so JavaScript and native packs are byte-identical; this was the cause of the production pack spike's "file size or record count differs" failure. The native writer is unchanged. The spike then passed on device (parity, seek probe and cleanup verified).
+- Coming back from a title with the list scrolled deep left the list blank until the next scroll or tap: the restored scroll position was never followed by a redraw of the windowed grid.
+- Folder sync could delete saved artwork files when it saw an incomplete picture list (5,976 files fell to 2,168 on one device). Pruning now needs a complete candidate list and a full-artwork setting.
+- Settings sub-pages did not open (`icons` was undeclared), and profile and list images did not load (`isImageObjectUrlAvailable` was called unqualified).
+- The pack index created as `art.index` is stored by Android as `art.index.json`; lookups for the old name missed it, which failed migration verification and left duplicate `art.index (N).json` files. Both names are now matched.
+- Folder sync pruned `art.pack` as an "unlisted artwork" file whenever a game was refreshed; pruning no longer touches `art.pack`.
+- Folder reads for background work no longer starve the on-screen Details and list reads on the single storage thread.
+
+### Removed (2026-12-02)
+
+- Unused Android code: the home-screen widget (plugin, provider, layout and manifest receiver), the inbound text share filter and `getInitialShare`/`shareText`/`shareFile`, the unused encrypted-store methods (`getMirrorLocation`, `getState`, `setState`, `clearLegacyState`, `importPackedState`) and the `CacheManager` plugin (`clearWebViewCache`), none of which any JavaScript called.
+- About 120 KB of CSS rules whose classes no markup uses, and unused code: dead locals and templates in Settings, Statistics and Details, the `trimThumbs` no-op and its callers, the splash `off` flag, `folderArtPackMarker`, and exports with no reader. Android template example tests were deleted.
+
 ## [0.2.2] — 2026-12-01
 
 ### Added
