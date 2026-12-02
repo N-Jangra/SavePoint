@@ -90,8 +90,8 @@ body[data-theme="light"] .app-shell { background: #f8fafc; }
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
 }
-.topbar h1, .section-heading h2, .section-heading h3, .settings-group > h2,
-.topbar h1 {
+.topbar h1,
+.topbar h1  {
   background: linear-gradient(135deg, var(--accent), #a855f7);
   -webkit-background-clip: text;
   background-clip: text;
@@ -101,7 +101,7 @@ body[data-theme="light"] .app-shell { background: #f8fafc; }
 .icon-button { border-color: var(--line); background: var(--surface); color: var(--legacy-text); }
 body[data-theme="light"] .icon-button { color: #20242b; }
 
-.item-card, .discover-card, .stat-card, .settings-list, .empty-state, .detail-card {
+.item-card, .settings-list, .empty-state {
   border-color: var(--line);
   background: var(--surface);
   box-shadow: var(--shadow);
@@ -109,17 +109,11 @@ body[data-theme="light"] .icon-button { color: #20242b; }
   -webkit-backdrop-filter: blur(14px);
 }
 .item-card { border-radius: 18px; }
-.discover-card, .detail-card { border-radius: 20px; }
+
 .item-art { background: color-mix(in srgb, var(--accent) 14%, var(--surface-2)); }
-.item-copy h3, .section-heading h2, .section-heading h3, .settings-group > h2,
-.detail-heading h2, .stat-card strong { color: var(--legacy-text); }
-body[data-theme="light"] .item-copy h3,
-body[data-theme="light"] .section-heading h2,
-body[data-theme="light"] .section-heading h3,
-body[data-theme="light"] .settings-group > h2,
-body[data-theme="light"] .detail-heading h2,
-body[data-theme="light"] .stat-card strong { color: #20242b; }
-.muted, .item-copy p, .section-heading p { color: var(--muted); }
+.item-copy h3 { color: var(--legacy-text); }
+body[data-theme="light"] .item-copy h3 { color: #20242b; }
+.muted, .item-copy p { color: var(--muted); }
 .status-pill, .tag, .chip, .setting-control {
   border-color: var(--line);
   background: var(--surface-2);
