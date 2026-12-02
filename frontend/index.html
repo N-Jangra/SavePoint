@@ -39,6 +39,8 @@
   <script defer src="app-config.js"></script>
   <script defer src="backend/idb-store.js"></script>
   <script defer src="backend/rust-data-core.js"></script>
+  <script defer src="backend/art-pack.js"></script>
+  <script defer src="backend/art-pack-bridge.js"></script>
   <script defer src="backend/app.js"></script>
   <script defer src="backend/features/metadata.js"></script>
   <script defer src="backend/features/sources.js"></script>
@@ -84,16 +86,16 @@
       // Keep the pre-app boot path independent from the full library payload.
       // Parsing splitapp_savepoint_v1 here duplicates startup work and can block
       // the splash on large collections before the app's own loading UI appears.
-      var mult = 1, off = false;
+      var mult = 1;
       var splash = document.getElementById("boot-splash");
       splash.style.setProperty("--boot-speed", String(mult));
-      var start = Date.now(), minMs = off ? 0 : 1200 * mult, done = false;
+      var start = Date.now(), minMs = 1200 * mult, done = false;
       // Optional animated opening screens (chosen in Settings > Animations > Opening animation); A keeps the built-in splash.
       try {
         var gifs = { b: "splash/power-up.gif", c: "splash/button-pulse.gif", d: "splash/neon-draw.gif" }, style = localStorage.getItem("savepoint_splash_style") || "a";
         var lay = {}; try { lay = JSON.parse(localStorage.getItem("savepoint_splash_layout") || "{}") || {}; } catch (e) {}
         var k = Math.min(130, Math.max(50, Number(lay.size) || 100)) / 100, showName = typeof lay.name === "boolean" ? lay.name : style === "a";
-        if (!off && gifs[style]) {
+        if (gifs[style]) {
           var tv = document.createElement("video"), vx = tv.canPlayType('video/mp4; codecs="avc1.42E01E"') ? "mp4" : tv.canPlayType('video/webm; codecs="vp9"') ? "webm" : "";
           // Played as muted video (hardware decoded, so it stays smooth while the app loads); the GIF is the fallback.
           splash.innerHTML = '<div class="boot-inner boot-gif"><video poster="' + gifs[style].replace(/\.gif$/, ".jpg") + '" src="' + gifs[style].replace(/\.gif$/, "." + (vx || "mp4")) + '" muted autoplay playsinline preload="auto" disablepictureinpicture style="display:block;width:min(80vw,' + Math.round(360 * k) + 'px);height:auto"></video>' + (showName ? '<h1>SavePoint</h1>' : '') + '</div>';

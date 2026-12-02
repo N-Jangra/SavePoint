@@ -9,11 +9,13 @@
   // Artwork order: HowLongToBeat portrait, SteamDB portrait, HowLongToBeat screenshots, SteamDB screenshots, then any other saved picture.
   let profileCandidateCache = new WeakMap();
   const artCandidates = item => {
+    profileCandidateCache.delete(item);
     const local = item?.localImageData || {}, details = item?.cachedDetails || {}, meta = item?.sourceMeta || {};
     const steamId = String((item?.sourceIds || {}).steamdb || (item?.metadataSource === "steamdb" ? item?.providerId : "") || "").replace(/^app:/, "");
     const steamPortrait = /^\d+$/.test(steamId) ? [`https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${steamId}/library_600x900.jpg`, `https://cdn.cloudflare.steamstatic.com/steam/apps/${steamId}/library_600x900.jpg`] : [];
     const own = item?.metadataSource === "howlongtobeat" ? [details.portraitImage, item?.image] : [];
     const gallery = (details.sections || []).flatMap((section, sectionIndex) => section?.kind === "gallery" ? (section.items || []).map((entry, index) => ({ entry, local: local[`cachedDetails.sections.${sectionIndex}.items.${index}.image`] || local[`imageUrl:${entry.image || entry.url || ""}`] || "" })) : []);
+    const releasedGallery = (item?.detailGalleryUrls || []).map(url => ({ entry: { title: "Screenshot", image: url }, local: local[`imageUrl:${url}`] || "" }));
     const shots = pick => gallery.filter(({ entry }) => pick(String(entry.title || ""))).map(({ entry, local: saved }) => saved || entry.image).filter(Boolean).slice(0, 3);
     const isHltb = title => /how\s*long|hltb/i.test(title);
     return [...new Set([
@@ -21,7 +23,7 @@
       item?.localPortraitData, local["cachedDetails.portraitImage"],
       meta.howlongtobeat?.image, ...own,
       meta.steamdb?.image, ...steamPortrait,
-      ...shots(isHltb), ...shots(title => !isHltb(title)),
+      ...shots(isHltb), ...shots(title => !isHltb(title)), ...releasedGallery.map(({ entry, local: saved }) => saved || entry.image),
       details.portraitImage, item?.localThumbnailData, local.image, item?.image, details.image,
       item?.localLandscapeData, local["cachedDetails.landscapeImage"], item?.backdrop, details.landscapeImage, details.backgroundImage
     ].map(usableImage).filter(Boolean))];
@@ -32,7 +34,7 @@
   const hasLocalArtFolder = item => Boolean(item?.localImageFiles?.length);
   const remoteArtOf = (item, landscape) => landscape
     ? [item?.backdrop, item?.cachedDetails?.landscapeImage, item?.cachedDetails?.backgroundImage].find(value => /^https?:/i.test(String(value || ""))) || ""
-    : [item?.customCover, item?.image, item?.cachedDetails?.portraitImage, item?.cachedDetails?.image, ...(item?.cachedDetails?.sections || []).flatMap(section => (section.items || []).map(row => row.image || row.url))].find(value => /^https?:/i.test(String(value || ""))) || "";
+    : [item?.customCover, item?.image, item?.cachedDetails?.portraitImage, item?.cachedDetails?.image, ...(item?.detailGalleryUrls || []), ...(item?.cachedDetails?.sections || []).flatMap(section => (section.items || []).map(row => row.image || row.url))].find(value => /^https?:/i.test(String(value || ""))) || "";
   const localPending = (item, landscape) => Boolean(item && !usableImage(item.customCover) && (landscape ? !usableImage(item.localLandscapeData) : !usableImage(item.localPortraitData) && !usableImage(item.localThumbnailData)) && (item.thumbnailPath || item.localImageFiles?.length));
   const fallbackArt = `<span class="profile-art-placeholder"><i data-lucide="gamepad-2" aria-hidden="true"></i></span>`;
   // Same deferred-image contract the rest of the app uses (observeDeferredImages / activateDeferredImage).
@@ -114,6 +116,10 @@
       const target = isCover ? covers : /background|backdrop|banner|fanart/i.test(title) ? backgrounds : (groups.find(row => row.title === title) || group(title));
       (section.items || []).slice(0, 60).forEach((row, index) => add(target, row.title || title, row.image || row.url, local[`cachedDetails.sections.${sectionIndex}.items.${index}.image`] || local[`imageUrl:${row.image || row.url || ""}`]));
     });
+    if (Array.isArray(item.detailGalleryUrls)) {
+      const gallery = groups.find(row => row.title === "Screenshots") || group("Screenshots");
+      item.detailGalleryUrls.forEach(url => add(gallery, "Screenshot", url, local[`imageUrl:${url}`]));
+    }
     const order = landscape ? [backgrounds, ...groups.filter(row => row !== backgrounds && row !== covers), covers] : [covers, ...groups.filter(row => row !== backgrounds && row !== covers), backgrounds];
     const result = [...new Set(order)].filter(row => row.images.length);
     profileCandidateCache.set(item, { ...(cached || {}), [kind]: result }); return result;

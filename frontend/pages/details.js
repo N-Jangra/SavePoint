@@ -154,7 +154,6 @@
           const get = (rows, label) => rows.find(([key]) => key === label)?.[1] || "";
           const both = minimum.length && recommended.length;
           const table = (rows, kind, hidden) => `<div class="detail-table-wrap" data-req-panel="${kind}"${hidden ? " hidden" : ""}><table class="detail-table req-table req-single"><tbody>${labels.map(label => `<tr><th scope="row">${esc(label)}</th><td>${esc(get(rows, label)) || "\u2014"}</td></tr>`).join("")}</tbody></table></div>`;
-          const first = minimum.length ? "min" : "rec";
           const tabs = both ? `<div class="req-tabs" role="tablist" aria-label="System requirements"><button type="button" role="tab" class="active" aria-selected="true" data-req-tab="min">Minimum</button><button type="button" role="tab" aria-selected="false" data-req-tab="rec">Recommended</button></div>` : `<p class="req-only">${minimum.length ? "Minimum" : "Recommended"}</p>`;
           return `<section class="detail-section detail-requirements"><h3>System requirements</h3>${tabs}${minimum.length ? table(minimum, "min", false) : ""}${recommended.length ? table(recommended, "rec", Boolean(both)) : ""}</section>`;
         })() : "",
@@ -166,7 +165,7 @@
         other: renderRows(slots.other),
         overview: `<section class="detail-section"><h3>Overview</h3><p class="detail-description">${esc(summary)}</p></section>`
       };
-      const hasRatings = (loaded.ratingBreakdown || []).length > 0, hasAchievements = slots.achievements.length > 0, hasTeam = false;
+      const hasAchievements = slots.achievements.length > 0;
       const hasMedia = slots.media.length + slots.series.length > 0;
       const tabs = [["overview", "Overview"], ["details", "Details"], hasMedia && ["media", "Media"], hasAchievements && ["achievements", "Achievements"]].filter(Boolean);
       const activeTab = tabs.some(([key]) => key === context.detailTab) ? context.detailTab : "overview";

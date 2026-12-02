@@ -19,7 +19,6 @@
     onChange?.(state.level);
     return true;
   };
-  const reset = () => { state.level = 0; safe(() => localStorage.removeItem(KEY)); };
   const label = level => (["standard mode", "fast mode", "faster mode", "fastest mode"])[level] || "fast mode";
 
   // JPEG bytes of a canvas. toBlob is the default; if it stalls (or the level asks for it) toDataURL is used instead.
@@ -58,5 +57,5 @@
     };
   }
 
-  window.SplitAppPerf = Object.freeze({ state, ctx2d, escalate, reset, jpegBytes, quality, scale, tracker, label, sleep, forced });
+  window.SplitAppPerf = Object.freeze({ state, ctx2d, escalate, jpegBytes, quality, scale, tracker, label, sleep, forced });
 })();

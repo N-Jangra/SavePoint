@@ -111,7 +111,7 @@
     const gridFor = (list, group = "library") => {
       if (list.length < VIRTUAL_MIN) return `<div class="profile-collection-grid library-grid is-${view}">${list.map(item => tileFor(item, view, esc)).join("")}</div>`;
       const id = group === "library" ? "library" : `library-${group.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}`;
-      virtualSources.set(id, { count: list.length, tile: index => tileFor(list[index], view, esc) });
+      virtualSources.set(id, { count: list.length, key: index => String(list[index]?.id ?? index), tile: index => tileFor(list[index], view, esc) });
       return `<div class="profile-collection-grid library-grid is-virtual is-${view}" data-virtual-grid="${esc(id)}" data-virtual-total="${list.length}"${view === "list" ? ' data-virtual-row="74"' : ""} aria-label="${list.length} ${esc(group)} games"></div>`;
     };
     if (!rows.length) {
@@ -134,7 +134,6 @@
       : "";
     return `<section class="profile-page profile-list-page library-page"><header class="profile-list-header"><button type="button" data-go="profile" aria-label="Back to profile"><i data-lucide="chevron-left" aria-hidden="true"></i></button><h2>${esc(libraryTitle)}</h2><div class="profile-list-header-actions">${groupingToggle}<button type="button" class="profile-visibility-toggle" data-library-select-toggle aria-label="${context.selectMode ? "Done selecting games" : "Select games"}" title="${context.selectMode ? "Done selecting games" : "Select games"}"><i data-lucide="${context.selectMode ? "x" : "check-square"}" aria-hidden="true"></i></button><button type="button" class="profile-visibility-toggle" data-library-view data-view="${view}" aria-label="${viewDef[1]} view. Tap to change layout"><i data-lucide="${viewDef[2]}" aria-hidden="true"></i></button><button type="button" class="profile-visibility-toggle" data-library-share aria-label="Share this list"${rows.length ? "" : " disabled"}><i data-lucide="share-2" aria-hidden="true"></i></button></div></header><label class="profile-collection-search library-search"><i data-lucide="search" aria-hidden="true"></i><input type="search" data-library-search value="${esc(state.query || "")}" placeholder="Search ${libraryTitle.toLowerCase()}" autocomplete="off" aria-label="Search ${libraryTitle.toLowerCase()}"></label>${content}${filterControl}${dialog}</section>`;
   };
-  window.SplitAppPages.virtualGrid = id => { const source = virtualSources.get(id); return source ? { count: source.count, tile: source.tile } : null; };
+  window.SplitAppPages.virtualGrid = id => { const source = virtualSources.get(id); return source ? { count: source.count, tile: source.tile, key: source.key } : null; };
   window.SplitAppPages.libraryRows = () => lastRows;
-  window.SplitAppPages.libraryViews = VIEWS.map(([key]) => key);
 })();

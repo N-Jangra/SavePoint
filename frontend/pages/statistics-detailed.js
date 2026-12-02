@@ -31,7 +31,6 @@
     const pager = (key, page, count) => count <= PG ? "" : `<nav class="stats-pager" aria-label="Pages"><button type="button" data-stats-pg="${esc(key)}|prev" ${page === 0 ? "disabled" : ""} aria-label="Previous page">‹</button><span>${page * PG + 1}–${Math.min(count, page * PG + PG)} of ${count}</span><button type="button" data-stats-pg="${esc(key)}|next" ${page >= Math.ceil(count / PG) - 1 ? "disabled" : ""} aria-label="Next page">›</button></nav>`;
     const groupOpen = limits.open || {};
     const scoreGroups = Array.from({ length: ratingMax }, (_, index) => ratingMax - index).map(score => ({ score, games: sortedRated.filter(item => Math.round(Number(item.rating)) === score) })).filter(group => group.games.length);
-    const firstGroup = scoreGroups[0]?.score;
     const allRatingRows = scoreGroups.map(group => {
       const open = Boolean(groupOpen[group.score]);
       const stars = ratingMax === 5 ? "★".repeat(group.score).padEnd(5, "☆") : `${group.score}/${ratingMax}`;
@@ -80,25 +79,11 @@
     const known = items.filter(item => lengthOf(item) > 0);
     const unknownOpen = items.filter(item => lengthOf(item) === 0 && !finished(item));
     const loggedHours = items.reduce((sum, item) => sum + loggedOf(item), 0);
-    const knownHours = known.reduce((sum, item) => sum + lengthOf(item), 0);
-    const knownPlayed = known.reduce((sum, item) => sum + Math.min(loggedOf(item), lengthOf(item)), 0);
     const remainingHours = known.filter(item => !finished(item)).reduce((sum, item) => sum + Math.max(0, lengthOf(item) - loggedOf(item)), 0);
     const priceCurrency = item => item.facts?.priceCurrency || currency.detect(item.facts?.price) || "USD";
     const displayPrice = memo(item => currency.convert(Number(item.facts?.priceValue) || 0, priceCurrency(item), targetCurrency, prefs));
     const libraryValue = items.reduce((sum, item) => sum + displayPrice(item), 0);
-    const missingFacts = items.filter(item => item.metadataSource && item.providerId && !item.facts?.fetchedAt).length;
-    const noHoursItems = items.filter(item => lengthOf(item) === 0 && (item.metadataSource || item.title)).sort((a, b) => Number(finished(a)) - Number(finished(b)) || String(a.title).localeCompare(String(b.title)));
-    const missingHours = noHoursItems.length;
-    // Name every game that has no play time, so "3 unfinished games" is never a mystery; a game already looked up without a result says so.
-    const noHoursLimit = Math.max(8, Number(limits.noHoursShown) || 8);
-    const noHoursList = noHoursItems.length ? `<ul class="stats-nohours-list">${noHoursItems.slice(0, noHoursLimit).map(item => `<li data-hours-row="${esc(item.id)}"><button type="button" data-open-details data-id="${esc(item.id)}"><strong>${esc(item.title)}</strong><small>${esc(item.status || "In library")}${item.hoursCheckedAt ? " · looked up, nothing found" : ""}</small></button><i class="stats-nohours-state" aria-hidden="true"></i></li>`).join("")}${noHoursItems.length > noHoursLimit ? `<li class="stats-nohours-more"><button type="button" class="button secondary small" data-stats-nohours-more>Show ${Math.min(20, noHoursItems.length - noHoursLimit)} more (${noHoursItems.length - noHoursLimit} hidden)</button></li>` : ""}</ul><p class="stats-lookup-status" data-hours-status role="status" hidden></p>` : "";
     const gameRow = (item, categoryLabel = "Game", loggedHours = 0) => `<button type="button" class="stats-game-row" data-open-details data-id="${esc(item.id)}">${gameArtwork(item)}<span class="stats-game-copy"><strong>${esc(item.title)}</strong><span class="stats-game-meta"><small class="stats-game-category">${esc(categoryLabel)}</small>${loggedHours > 0 ? `<small class="stats-game-logged"><i data-lucide="clock-3" aria-hidden="true"></i>${hoursText(loggedHours)} logged</small>` : ""}</span></span><i class="stats-game-chevron" data-lucide="chevron-right" aria-hidden="true"></i></button>`;
-    const PT_SIZE = 10, ptPages = Math.max(1, Math.ceil(known.length / PT_SIZE)), ptPage = Math.min(Math.max(0, Number(limits.playtimePage) || 0), ptPages - 1);
-    const timeGameRows = [...known].sort((a, b) => lengthOf(b) - lengthOf(a)).slice(ptPage * PT_SIZE, ptPage * PT_SIZE + PT_SIZE).map(item => {
-      const length = lengthOf(item), logged = Math.min(loggedOf(item), length), percent = Math.min(100, Math.round(logged / length * 100));
-      return `<button type="button" class="stats-playtime-row" data-open-details data-id="${esc(item.id)}">${gameArtwork(item)}<span class="stats-playtime-copy"><span class="stats-playtime-line"><strong>${esc(item.title)}</strong><b>${hoursText(length)}</b></span><span class="stats-playtime-track"><i style="width:${percent}%"></i></span><small>${esc(item.status || "In library")} · ${hoursText(logged)} logged</small></span></button>`;
-    }).join("");
-    const hoursValue = value => humanReadable ? formatHours(value) : `${value >= 100 ? Math.round(value) : Math.round(value * 10) / 10}`;
     const pace = remainingHours <= 0 ? "" : remainingHours <= 14 ? `About ${plural(Math.ceil(remainingHours), "day")} left at 1 hour a day.` : `About ${plural(Math.round(remainingHours / 7), "week")} left at 1 hour a day.`;
     const note = !items.length ? "Add games to see play time and totals here." : !known.length ? "No game has play-time data yet. Use the button below to look it up." : [remainingHours <= 0 && !unknownOpen.length ? "Nothing left to play. 🎉" : pace, unknownOpen.length ? `${plural(unknownOpen.length, "unfinished game")} ${unknownOpen.length === 1 ? "has" : "have"} no play-time data, so ${unknownOpen.length === 1 ? "it isn't" : "they aren't"} counted in the time left.` : ""].filter(Boolean).join(" ");
     // Play time and money split by status so each number answers one question.
@@ -141,7 +126,6 @@
     <article class="stats-panel stats-status-list">${statusRows}</article>
 `;
     const perHour = loggedHours > 0 && libraryValue > 0 ? libraryValue / loggedHours : 0;
-    const timeDetails = `<div class="stats-section-label"><span>GAME BY GAME · PLAYTIME BREAKDOWN</span><em>${known.length} tracked</em></div><article class="stats-panel stats-playtime-games">${timeGameRows || `<p class="stats-empty-copy">Playtime breakdowns appear when a game has a known length. </p>`}${ptPages > 1 ? `<nav class="stats-pager" aria-label="Playtime pages"><button type="button" data-stats-pt="prev" ${ptPage === 0 ? "disabled" : ""} aria-label="Previous page">‹</button><span>${ptPage * PT_SIZE + 1}–${Math.min(known.length, ptPage * PT_SIZE + PT_SIZE)} of ${known.length} · page ${ptPage + 1}/${ptPages}</span><button type="button" data-stats-pt="next" ${ptPage >= ptPages - 1 ? "disabled" : ""} aria-label="Next page">›</button></nav>` : ""}</article>${perHour ? `<article class="stats-panel stats-efficiency-panel"><span class="stats-eyebrow">VALUE EFFICIENCY</span><strong>${formatMoney(perHour)} per logged hour</strong><p>Based on ${formatMoney(libraryValue)} in saved game prices and ${hoursText(loggedHours)} logged.</p></article>` : ""}`;
     const month = statsRange === "month", rangeDays = month ? 30 : 7;
     const dayKey = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
     const historyTime = entry => Number(entry.at) || Date.parse(entry.at) || 0;

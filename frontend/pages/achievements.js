@@ -270,5 +270,5 @@
     return { blob, filename: `${row.id}.png`, title: `${row.title} badge` };
   };
   window.SplitAppPages.achievements = page;
-  window.SplitAppAchievements = { metrics, entries, progression, unlocks, recent, stamp, levelName, levelTable, shareImage, insignia, insigniaSpec, groups: ALL_GROUPS };
+  window.SplitAppAchievements = { entries, progression, unlocks, recent, stamp, shareImage, insignia, insigniaSpec };
 })();

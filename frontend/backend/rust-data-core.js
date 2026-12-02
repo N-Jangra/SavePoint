@@ -2,6 +2,7 @@
 // IndexedDB remains authoritative; browser builds and unavailable ABIs use IDB.
 (() => {
   const warned = new Set();
+  const transportUsage = { lastRead: "none", synchronousReads: 0, directReads: 0, capacitorReads: 0 };
   const now = () => typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now();
   async function gzipBase64(value) {
     if (typeof CompressionStream !== "function" || typeof TextEncoder !== "function" || typeof btoa !== "function") return null;
@@ -48,14 +49,17 @@
     if (!item?.id || !revision || !plugin?.getDetail) return null;
     if (transport !== "capacitor" && directTransportAvailable()) {
       try {
-        const values = await getDetailsBatchDirect([item], undefined, undefined, transport === "direct-compressed");
-        if (values) return values[0] || null;
+        const sync = await getDetailSync(item, revision);
+        if (sync.available) { transportUsage.lastRead = "synchronous"; transportUsage.synchronousReads++; return sync.value; }
+        const direct = await getDetailDirect(item, revision);
+        if (direct.available) { transportUsage.lastRead = "direct"; transportUsage.directReads++; return direct.value; }
       } catch (error) {
         warnOnce("direct-read", error);
         if (transport === "direct" || transport === "direct-compressed") throw error;
       }
     } else if (transport === "direct" || transport === "direct-compressed") throw new Error("Experimental binary Rust transport is unavailable in this WebView");
     try {
+      transportUsage.lastRead = "capacitor"; transportUsage.capacitorReads++;
       const result = await plugin.getDetail({ key: String(item.id), revision });
       if (!result?.available || !result.hit || typeof result.json !== "string") return null;
       const value = JSON.parse(result.json);
@@ -67,8 +71,10 @@
     if (!item?.id || !details || details.compact || !revision || !plugin?.putDetail) return false;
     if (transport !== "capacitor" && directTransportAvailable()) {
       try {
-        const values = await putDetailsBatchDirect([{ item, details }], undefined, undefined, transport === "direct-compressed");
-        if (values) return Boolean(values[0]);
+        const sync = await putDetailSync(item, revision, details);
+        if (sync.available) return sync.value;
+        const direct = await putDetailDirect(item, revision, details, sync.json);
+        if (direct.available) return direct.value;
       } catch (error) {
         warnOnce("direct-write", error);
         if (transport === "direct" || transport === "direct-compressed") throw error;
@@ -212,8 +218,17 @@
   const directPending = new Map();
   let directSequence = 0;
   let directBoundEndpoint = null;
+  let directSyncToken = null;
+  let directSyncTokenPromise = null;
   let directWriteChunkRows = 16;
   let directReadChunkRows = 16;
+  const directProductionMaxInFlight = 8;
+  async function runDirectGroups(groups, operation) {
+    const results = new Array(groups.length); let next = 0;
+    const workerCount = Math.min(groups.length, directProductionMaxInFlight);
+    await Promise.all(Array.from({ length: workerCount }, async () => { while (next < groups.length) { const index = next++; results[index] = await operation(groups[index]); } }));
+    return results;
+  }
   function directTransportAvailable() { return typeof window.RustDataCoreDirect?.postMessage === "function"; }
   function installDirectReplyHandler() {
     const endpoint = window.RustDataCoreDirect;
@@ -265,6 +280,54 @@
       catch (error) { directPending.delete(id); clearTimeout(timer); reject(error); }
     });
   }
+  async function ensureDirectSyncToken() {
+    if (directSyncToken && typeof window.RustDataCoreSync?.getDetail === "function") return directSyncToken;
+    if (!directTransportAvailable() || typeof window.RustDataCoreSync?.getDetail !== "function") return null;
+    if (!directSyncTokenPromise) directSyncTokenPromise = directBatchRequest(0, "").then(request => {
+      const token = request ? JSON.parse(request.json)?.token : null;
+      if (typeof token === "string" && token.length >= 32) directSyncToken = token;
+      return directSyncToken;
+    }).catch(() => null).finally(() => { directSyncTokenPromise = null; });
+    return directSyncTokenPromise;
+  }
+  function parseSyncResponse(response) {
+    if (typeof response !== "string") return null;
+    const separator = response.indexOf("\n");
+    return separator < 0 ? null : { nativeMs: Number(response.slice(0, separator)) || 0, value: response.slice(separator + 1) };
+  }
+  async function getDetailSync(item, revision) {
+    const token = await ensureDirectSyncToken();
+    if (!token) return { available: false, value: null };
+    const started = now(), response = window.RustDataCoreSync.getDetail(token, String(item.id), revision), callMs = now() - started;
+    if (response === "LARGE\n") return { available: false, value: null };
+    const decoded = parseSyncResponse(response);
+    if (!decoded) return { available: false, value: null };
+    const decodeStarted = now(), value = JSON.parse(decoded.value);
+    return { available: true, value: value && typeof value === "object" && !Array.isArray(value) && !value.compact ? value : null, nativeMs: decoded.nativeMs, callMs, decodeMs: now() - decodeStarted };
+  }
+  async function putDetailSync(item, revision, details) {
+    const token = await ensureDirectSyncToken();
+    if (!token) return { available: false, value: false };
+    const started = now(), json = JSON.stringify(details), serializationMs = now() - started;
+    if (typeof json !== "string") return { available: false, value: false };
+    if (utf8Size(json) > 64 * 1024) return { available: false, value: false, json, serializationMs };
+    const callStarted = now(), response = window.RustDataCoreSync.putDetail(token, String(item.id), revision, json), callMs = now() - callStarted;
+    const decoded = parseSyncResponse(response);
+    if (!decoded) return { available: false, value: false, json, serializationMs };
+    return { available: true, value: decoded.value === "true", json, serializationMs, nativeMs: decoded.nativeMs, callMs };
+  }
+  async function getDetailDirect(item, revision) {
+    const json = JSON.stringify([String(item.id), revision]), request = await directBatchRequest(6, json);
+    if (!request) return { available: false, value: null };
+    const value = JSON.parse(request.json);
+    return { available: true, value: value && typeof value === "object" && !Array.isArray(value) && !value.compact ? value : null };
+  }
+  async function putDetailDirect(item, revision, details, serializedDetails = null) {
+    const json = typeof serializedDetails === "string" ? `[${JSON.stringify(String(item.id))},${JSON.stringify(revision)},${serializedDetails}]` : JSON.stringify([String(item.id), revision, details]);
+    const request = await directBatchRequest(5, json);
+    if (!request) return { available: false, value: false };
+    return { available: true, value: JSON.parse(request.json) === true };
+  }
   async function putDetailsBatchDirect(rows = [], onProgress = () => {}, onTiming = null, useCompression = false) {
     if (!directTransportAvailable()) return null;
     const started = now(), input = rows.map((row, index) => {
@@ -281,7 +344,7 @@
       const groups = [];
       for (let start = 0; start < validRows.length; start += directWriteChunkRows) groups.push(validRows.slice(start, start + directWriteChunkRows));
       let completed = 0;
-      const parts = await Promise.all(groups.map(async group => {
+      const parts = await runDirectGroups(groups, async group => {
         const serializeStarted = now(), json = JSON.stringify(group.map(({ key, revision, details }) => [key, revision, details]));
         if (typeof json !== "string") throw new Error("Rust batch serialization failed");
         const serializationMs = now() - serializeStarted, request = await directBatchRequest(1, json, utf8Size(json));
@@ -291,7 +354,7 @@
         completed += group.length;
         if (typeof onProgress === "function") onProgress(completed, validRows.length);
         return { serializationMs: serializationMs + request.prepareMs, nativeMs: request.nativeMs, decodeMs: request.decodeMs + now() - decodeStarted };
-      }));
+      });
       if (parts.some(part => !part)) return null;
       const serializationMs = parts.reduce((sum, part) => sum + part.serializationMs, 0);
       const nativeMs = parts.reduce((sum, part) => sum + part.nativeMs, 0);
@@ -320,7 +383,7 @@
       const groups = [];
       for (let start = 0; start < input.length; start += directReadChunkRows) groups.push({ start, rows: input.slice(start, start + directReadChunkRows) });
       const output = new Array(items.length).fill(null); let completed = 0;
-      const parts = await Promise.all(groups.map(async ({ start, rows }) => {
+      const parts = await runDirectGroups(groups, async ({ start, rows }) => {
         const serializeStarted = now(), json = JSON.stringify(rows.map(({ key, revision }) => [key, revision]));
         const serializationMs = now() - serializeStarted, request = await directBatchRequest(2, json);
         if (!request) return null;
@@ -330,7 +393,7 @@
         });
         completed += rows.length; onProgress?.(completed, input.length);
         return { serializationMs: serializationMs + request.prepareMs, nativeMs: request.nativeMs, decodeMs: request.decodeMs + now() - decodeStarted };
-      }));
+      });
       if (parts.some(part => !part)) return null;
       const serializationMs = parts.reduce((sum, part) => sum + part.serializationMs, 0), nativeMs = parts.reduce((sum, part) => sum + part.nativeMs, 0), decodeMs = parts.reduce((sum, part) => sum + part.decodeMs, 0);
       onTiming?.(Object.freeze({ serializationMs, nativeMs, webviewOverheadMs: Math.max(0, now() - started - serializationMs - nativeMs - decodeMs), decodeMs, calls: groups.length }));
@@ -465,5 +528,5 @@
     }
     return output;
   }
-  window.SplitAppRustDataCore = Object.freeze({ configure, getDetails, putDetails, getDetailsBatch, putDetailsBatch, getDetailsBatchDirect, putDetailsBatchDirect, directTransportAvailable, removeDetail, removeDetailsBatch, clear, stats, memoryStats, revisionOf, sanitizeTransferRecords, planTransferPatches, setDirectChunkRowsForBenchmark(value) { const rows = Number(value); if (![8, 16, 32, 64].includes(rows)) throw new RangeError("Unsupported benchmark chunk size"); directWriteChunkRows = rows; directReadChunkRows = rows; } });
+  window.SplitAppRustDataCore = Object.freeze({ configure, getDetails, putDetails, getDetailsBatch, putDetailsBatch, getDetailsBatchDirect, putDetailsBatchDirect, directTransportAvailable, getDiagnostics() { return { ...transportUsage }; }, removeDetail, removeDetailsBatch, clear, stats, memoryStats, revisionOf, sanitizeTransferRecords, planTransferPatches, setDirectChunkRowsForBenchmark(value) { const rows = Number(value); if (![8, 16, 32, 64].includes(rows)) throw new RangeError("Unsupported benchmark chunk size"); directWriteChunkRows = rows; directReadChunkRows = rows; } });
 })();

@@ -187,6 +187,18 @@ impl DetailCache {
         if hit { self.rows.get(key).map(|entry| entry.bytes.as_slice()) } else { None }
     }
 
+    /// Returns the matching revision's byte length without counting a hit or miss.
+    pub fn matching_entry_len(&self, key: &str, revision: &str) -> usize {
+        self.rows.get(key).filter(|entry| entry.revision == revision).map_or(0, |entry| entry.bytes.len())
+    }
+
+    /// Reads a small matching record for the UI-thread fast path. Large records are
+    /// reported separately so callers can fall back to the asynchronous bridge.
+    pub fn get_ref_bounded(&mut self, key: &str, revision: &str, max_bytes: usize) -> Result<Option<&[u8]>, ()> {
+        if self.matching_entry_len(key, revision) > max_bytes { return Err(()); }
+        Ok(self.get_ref(key, revision))
+    }
+
     pub fn remove(&mut self, key: &str) -> bool {
         if let Some(entry) = self.rows.remove(key) {
             self.stats.used_bytes = self.stats.used_bytes.saturating_sub(entry.bytes.len());
@@ -409,6 +421,25 @@ pub extern "system" fn Java_com_cuemark_shared_RustDataCorePlugin_nativeGetDetai
 }
 
 #[no_mangle]
+pub extern "system" fn Java_com_cuemark_shared_RustDataCorePlugin_nativeGetDetailSize(env: JniEnv, _class: JObject, key: JString, revision: JString) -> i64 {
+    let (Some(key), Some(revision)) = (unsafe { read_java_string(env, key) }, unsafe { read_java_string(env, revision) }) else { return -1; };
+    cache().matching_entry_len(&key, &revision) as i64
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_cuemark_shared_RustDataCorePlugin_nativeGetDetailSmall(env: JniEnv, _class: JObject, key: JString, revision: JString, max_bytes: i64) -> JString {
+    let (Some(key), Some(revision)) = (unsafe { read_java_string(env, key) }, unsafe { read_java_string(env, revision) }) else { return std::ptr::null_mut(); };
+    let mut core = cache();
+    let bytes = match core.get_ref_bounded(&key, &revision, max_bytes.max(0) as usize) {
+        Ok(Some(bytes)) => bytes,
+        Ok(None) => return std::ptr::null_mut(),
+        Err(()) => return unsafe { new_java_string(env, "LARGE\n") },
+    };
+    let Ok(value) = std::str::from_utf8(bytes) else { return std::ptr::null_mut(); };
+    unsafe { new_java_string(env, value) }
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_cuemark_shared_RustDataCorePlugin_nativePutDetailBatch(env: JniEnv, _class: JObject, rows_json: JString) -> JString {
     let Some(rows_json) = (unsafe { read_java_string(env, rows_json) }) else { return std::ptr::null_mut(); };
     let encoded = put_detail_batch(&rows_json, &mut cache());
@@ -568,6 +599,18 @@ mod tests {
         cache.put("show".into(), "r1".into(), b"{\"sections\":[]}".to_vec());
         assert_eq!(cache.get_ref("show", "r1"), Some(&b"{\"sections\":[]}"[..]));
         assert_eq!(cache.get_ref("show", "stale"), None);
+        assert_eq!(cache.stats().hits, 1);
+        assert_eq!(cache.stats().misses, 1);
+    }
+
+    #[test]
+    fn bounded_read_routes_large_payloads_to_async_path_and_checks_revision() {
+        let mut cache = DetailCache::new(32);
+        cache.put("show".into(), "r1".into(), b"{\"sections\":[]}".to_vec());
+        assert!(cache.get_ref_bounded("show", "r1", 4).is_err());
+        assert_eq!(cache.stats().hits, 0);
+        assert_eq!(cache.get_ref_bounded("show", "stale", 64), Ok(None));
+        assert_eq!(cache.get_ref_bounded("show", "r1", 64), Ok(Some(&b"{\"sections\":[]}"[..])));
         assert_eq!(cache.stats().hits, 1);
         assert_eq!(cache.stats().misses, 1);
     }

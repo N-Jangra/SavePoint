@@ -496,5 +496,5 @@
     howLongToBeatBlockedUntil = 0;
     howLongToBeatBlockedError = null;
   }
-  window.SplitAppDiscovery = Object.freeze({ sourceHealth: sourceHealthOf, appKey, search, searchSource, trending, testCustomSource, loadCustomDetails, requestJson, requestText, requestHowLongToBeatJson, requestHowLongToBeatText, igdbRequest, igdbImage, igdbYear, encode, result, textFromHtml, clearSourceCooldown });
+  window.SplitAppDiscovery = Object.freeze({ search, searchSource, trending, testCustomSource, loadCustomDetails, requestJson, requestText, requestHowLongToBeatJson, requestHowLongToBeatText, igdbRequest, igdbImage, igdbYear, encode, result, textFromHtml, clearSourceCooldown });
 })();
