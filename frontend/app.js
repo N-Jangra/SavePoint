@@ -1724,6 +1724,7 @@
     const content = $("#page-content");
     deferredImageObserver?.disconnect();
     if (page !== "settings") lastOutsidePage = page;
+    if (page === "details") setTimeout(ensureSteamPrice, 0); else steamSavedChecked.clear();
     if (page === "settings" && renderedSettingsGroup === undefined) settingsOrigin = lastOutsidePage || "";
     if (page === "settings") { if (settingsGroup !== renderedSettingsGroup) { settingsFrom = renderedSettingsGroup || ""; renderedSettingsGroup = settingsGroup; } } else renderedSettingsGroup = undefined;
     const route = page === "settings" ? `settings/${settingsGroup || "index"}` : page === "statistics" && statsSubpage ? `statistics/${statsSubpage}` : page === "library" && libraryRouteStatuses.has(new URLSearchParams(location.hash.split("?")[1] || "").get("status")) ? `library/${libraryState.status}` : page;
@@ -3146,12 +3147,14 @@
     // Remember the Quick setup preference even when the source has not returned
     // playtime estimates yet; applyDefaultGoal fills it when details arrive.
     item.completionTarget = "extrasHours";
+    item.quickSetupPending = true; // cleared once the Main story + extras hours have been applied
     const target = completionChoices(item).find(option => option.key === "extrasHours") || completionChoices(item)[0];
     if (target) {
       item.completionTargetHours = target.hours;
       item.goal = target.hours;
       item.goalAutoValue = target.hours;
       item.progress = Math.max(Number(item.progress) || 0, target.hours);
+      if (target.key === "extrasHours") delete item.quickSetupPending;
     } else if (Number(item.goal) > 0) {
       item.completionTargetHours = Number(item.goal);
       item.goalAutoValue = Number(item.goal);
@@ -3458,6 +3461,97 @@
   }
   const syncSourceOn = key => prefs[`syncSrc_${key}`] !== false;
   function detailSettings({ forceRefresh = false } = {}) { return { syncTimeout: prefs.syncTimeout, syncRetries: prefs.syncRetries, syncRetryDelay: prefs.syncRetryDelay, syncMaxSources: prefs.syncMaxSources, syncOnly: (window.SplitAppSources?.available?.("game", prefs) || []).map(source => source.key).filter(syncSourceOn), metadataSources: prefs.metadataSources, apiKeys: prefs.apiKeys, sourceOptions: prefs.sourceOptions, offlineFallback: prefs.offlineFallback, metadataRefreshInterval: prefs.metadataRefreshInterval, forceRefresh }; }
+  // Real Steam store prices in the selected currency (Steam's own regional price, not a converted USD one).
+  // Currencies Steam does not sell in (e.g. DKK, CZK, PKR) simply keep using the conversion rate.
+  const steamPriceRegions = { USD: "us", EUR: "de", GBP: "gb", INR: "in", JPY: "jp", CAD: "ca", AUD: "au", NZD: "nz", CHF: "ch", CNY: "cn", HKD: "hk", SGD: "sg", KRW: "kr", BRL: "br", MXN: "mx", TRY: "tr", RUB: "ru", UAH: "ua", PLN: "pl", SEK: "se", NOK: "no", ZAR: "za", AED: "ae", SAR: "sa", THB: "th", IDR: "id", PHP: "ph", VND: "vn", MYR: "my" };
+  const steamPriceStore = new Map(), steamPriceTried = new Set(), STEAM_PRICE_TTL = 12 * 60 * 60 * 1000;
+  const steamPriceKey = (appId, code) => `${appId}|${code}`;
+  const steamPriceSaved = () => { try { return JSON.parse(localStorage.getItem(`${storageKey}_steam_prices`) || "{}") || {}; } catch (_) { return {}; } };
+  // The Steam app id comes from the game's own SteamDB match, a SteamDB link inside a Mix game, or the Buy-on-Steam link.
+  const steamAppIdOf = (item, details) => {
+    const own = String(item?.metadataSource === "steamdb" ? item.providerId || "" : "").replace(/^app:/, "");
+    const linked = String(item?.sourceIds?.steamdb || "").replace(/^app:/, "");
+    const fromUrl = String(details?.purchase?.url || item?.cachedDetails?.purchase?.url || "").match(/store\.steampowered\.com\/app\/(\d+)/)?.[1] || "";
+    return [own, linked, fromUrl].find(value => /^\d+$/.test(value)) || "";
+  };
+  window.SplitAppSteamPrice = {
+    appIdOf: steamAppIdOf,
+    get(appId, code) {
+      const key = steamPriceKey(appId, code); let row = steamPriceStore.get(key);
+      if (!row) { row = steamPriceSaved()[key]; if (row) steamPriceStore.set(key, row); }
+      return row && Date.now() - row.at < STEAM_PRICE_TTL ? row.text : "";
+    }
+  };
+  // Saved games re-check their price once each time they are opened while online, and keep the new price.
+  const steamSavedChecked = new Set();
+  function saveSteamPriceOnItem(item, row, code) {
+    const price = row.text, value = Number(row.value) || 0;
+    const details = item.cachedDetails;
+    if (details && !details.compact) {
+      if (details.purchase) details.purchase = { ...details.purchase, price };
+      if (Array.isArray(details.fields)) details.fields = details.fields.map(field => /^price$/i.test(String(field?.label || "")) ? { ...field, value: price } : field);
+      details.facts = { ...(details.facts || {}), price, priceValue: value, priceCurrency: code };
+    }
+    item.facts = { ...(item.facts || {}), price, priceValue: value, priceCurrency: code };
+    item.priceCheckedAt = Date.now();
+    persist({ ids: [item.id] }).then(() => { if (details && !details.compact && prefs.detailCacheMode !== "javascript") scheduleRustDetailRefill(item, details); }).catch(() => {});
+  }
+  // One request can price many games (Steam allows several ids when only price_overview is asked for).
+  async function fetchSteamPrices(appIds, wanted) {
+    const code = steamPriceRegions[wanted] ? wanted : "USD", region = steamPriceRegions[code], found = new Map();
+    for (let index = 0; index < appIds.length; index += 20) {
+      const batch = appIds.slice(index, index + 20);
+      try {
+        const data = await window.SplitAppDiscovery.requestJson(`https://store.steampowered.com/api/appdetails?appids=${batch.map(encodeURIComponent).join(",")}&filters=price_overview&cc=${region}`, { ...detailSettings({ forceRefresh: true }) });
+        batch.forEach(id => { const price = data?.[id]?.data?.price_overview; if (price && price.currency === code && price.final_formatted) found.set(id, { text: String(price.final_formatted), value: Number(price.final) / 100, code }); });
+      } catch (_) {}
+    }
+    return found;
+  }
+  let allPricesRunning = false;
+  // Settings → Sync → "Sync all prices now": refresh the Steam price of every saved game that has a Steam match.
+  async function syncAllPrices() {
+    if (allPricesRunning) { toast("Prices are already updating."); return true; }
+    if (prefs.metadataMode === "offline" || !navigator.onLine) { toast("Go online to update prices."); return true; }
+    const wanted = window.SplitAppCurrency?.target?.(prefs) || "USD";
+    const linked = items.filter(item => item.category === "game").map(item => ({ item, appId: steamAppIdOf(item, item.cachedDetails) })).filter(row => row.appId);
+    if (!linked.length) { toast("No games with a Steam match to price."); return true; }
+    allPricesRunning = true; toast(`Updating prices for ${linked.length} ${linked.length === 1 ? "game" : "games"}…`);
+    try {
+      const prices = await fetchSteamPrices([...new Set(linked.map(row => row.appId))], wanted);
+      let updated = 0;
+      for (const { item, appId } of linked) { const row = prices.get(appId); if (!row) continue; saveSteamPriceOnItem(item, row, row.code); updated++; }
+      toast(updated ? `Updated ${updated} ${updated === 1 ? "price" : "prices"}.` : "No prices could be updated right now.");
+      render();
+    } finally { allPricesRunning = false; }
+    return true;
+  }
+  async function ensureSteamPrice() {
+    if (page !== "details" || !navigator.onLine || prefs.metadataMode === "offline") return;
+    const saved = !detailPreview && itemById(detailItemId);
+    const item = detailPreview || saved;
+    const appId = item ? steamAppIdOf(item, detailData) : "";
+    if (!item || !appId) return;
+    const wanted = window.SplitAppCurrency?.target?.(prefs) || "USD";
+    const code = steamPriceRegions[wanted] ? wanted : "USD", region = steamPriceRegions[code];
+    const key = steamPriceKey(appId, wanted);
+    if (saved) { if (steamSavedChecked.has(item.id + "|" + wanted)) return; steamSavedChecked.add(item.id + "|" + wanted); }
+    else if (window.SplitAppSteamPrice.get(appId, wanted) || steamPriceTried.has(key)) return;
+    steamPriceTried.add(key);
+    try {
+      const data = await window.SplitAppDiscovery.requestJson(`https://store.steampowered.com/api/appdetails?appids=${encodeURIComponent(appId)}&filters=price_overview&cc=${region}`, { ...detailSettings({ forceRefresh: true }) });
+      const price = data?.[appId]?.data?.price_overview;
+      // Only trust it when Steam really answered in the requested currency.
+      if (!price || price.currency !== code || !price.final_formatted) return;
+      const row = { text: String(price.final_formatted), value: Number(price.final) / 100, at: Date.now() };
+      if (code === wanted) {
+        steamPriceStore.set(key, row);
+        try { const store = steamPriceSaved(); store[key] = row; localStorage.setItem(`${storageKey}_steam_prices`, JSON.stringify(store)); } catch (_) {}
+      }
+      if (saved && itemById(item.id) === item) saveSteamPriceOnItem(item, row, code);
+      if (page === "details" && (detailPreview || itemById(detailItemId)) === item) render();
+    } catch (_) {}
+  }
   function detailCacheIsFresh(item) {
     const stamp = Number(item?.metadataFetchedAt || item?.cachedDetails?.fetchedAt || item?.cachedDetails?.facts?.fetchedAt || item?.facts?.fetchedAt) || 0;
     if (!stamp) return false;
@@ -4312,6 +4406,8 @@
     const fontInfo = { system:"Uses the font built into your device.", inter:"Clean, neutral, and easy to scan.", outfit:"Rounded geometric lettering with a friendly feel.", serif:"Traditional letterforms with a bookish feel.", monospace:"Even-width characters with a technical feel.", rounded:"Soft, friendly rounded letterforms.", poppins:"Geometric sans serif with a warm feel.", roboto:"Compact, familiar Android-style lettering.", nunito:"Soft shapes with highly readable text.", lato:"Open, balanced letterforms for longer reading.", merriweather:"Serif lettering tuned for comfortable reading.", "jetbrains-mono":"Clear monospaced lettering for detail.", "open-sans":"Open, friendly lettering for everyday reading.", montserrat:"Bold geometric lettering with a modern feel.", oswald:"Tall, condensed lettering for strong headings.", raleway:"Elegant, light geometric lettering.", ubuntu:"Warm, humanist lettering with a distinct character.", "playfair-display":"High-contrast serif lettering for a refined feel.", "fira-sans":"Readable humanist lettering designed for screens.", rubik:"Rounded, clean lettering with a modern shape.", quicksand:"Rounded, light lettering with a relaxed feel.", caveat:"Casual handwritten lettering with a personal feel." };
     const settingPreviewIcons = {
       detailCacheMode: { javascript: "braces", rust: "cpu", combined: "layers-2" },
+      artworkFormat: { both: "layers-2", images: "images", packs: "package" },
+      artworkMaxEdge: { 500: "image", 800: "scaling", 1000: "maximize", 1280: "expand" },
       textSize: { small: "type", normal: "text", large: "text-cursor-input" },
       animationSpeed: { off: "pause", fast: "zap", normal: "gauge", slow: "turtle", custom: "sliders-horizontal" },
       animationEasing: { smooth: "spline", spring: "activity", bouncy: "repeat", linear: "move-right" },
@@ -5077,6 +5173,7 @@
   }
   // Settings → Metadata Sync buttons: choose exactly which games a sync run covers.
   function runSyncAction(key) {
+    if (key === "syncRunPrices") { syncAllPrices(); return true; }
     const games = items.filter(item => item.category === "game");
     const enabled = enabledGameSourceKeys();
     const pick = {
@@ -5533,9 +5630,13 @@
     if (coverTitle) {
       const kind = coverTitle.dataset.coverTitle, id = String(coverTitle.dataset.id), title = itemById(id);
       window.SplitAppPages.setCoverBrowseLoading?.(kind, id); window.SplitAppPages.browseCover(kind, id); render(); window.scrollTo({ top: 0, behavior: "auto" });
-      Promise.resolve(window.SplitAppBackend?.loadItemImages?.(title)).then(local => {
-        if (title && itemById(id) === title && local && Object.keys(local).length) title.localImageData = { ...(title.localImageData || {}), ...local };
-      }).catch(() => {}).finally(() => {
+      (async () => {
+        if (!title) return;
+        const merge = local => { if (itemById(id) === title && local && Object.keys(local).length) title.localImageData = { ...(title.localImageData || {}), ...local }; };
+        // Reads the on-device image store and the storage folder (packs included).
+        try { merge(await window.SplitAppBackend?.loadItemImages?.(title)); } catch (_) {}
+        window.SplitAppPages.resetCoverCandidates?.(title);
+      })().catch(() => {}).finally(() => {
         const activeRequest = window.SplitAppPages.setCoverBrowseLoading?.(kind, "", id);
         if (activeRequest && page === "profile-cover") render();
       });
@@ -5742,7 +5843,7 @@
   };
   document.addEventListener("touchstart", event => {
     const target = event.target, touch = event.touches[0];
-    if (event.touches.length !== 1 || !target?.closest?.(".detail-page") || target.closest("input, select, textarea, dialog")) { detailPageTouchSwipe = null; return; }
+    if (event.touches.length !== 1 || !target?.closest?.(".detail-tabs, .detail-tab-panel") || target.closest("input, select, textarea, dialog")) { detailPageTouchSwipe = null; return; }
     const row = detailSwipeScroller(target);
     detailPageTouchSwipe = { id: touch.identifier, x: touch.clientX, y: touch.clientY, xEnd: touch.clientX, yEnd: touch.clientY, row, rowLeft: row?.scrollLeft || 0 };
   }, { capture: true, passive: true });
@@ -5979,6 +6080,8 @@
       await loadDiscoverSuggestions(true);
       return;
     }
+    // Statistics → Detailed: pulling down refreshes the Steam price of every saved game.
+    if (page === "statistics" && statsView === "detailed") { await syncAllPrices(); return; }
     if (page === "settings" && ["metadata-sources", "source-options", "custom-source"].includes(settingsGroup)) refreshSourceRegistry();
     if (page === "dashboard" || page === "games") syncUnsyncedGames();
     render();
@@ -6165,13 +6268,15 @@
     const hours = Number(facts[targetKey]) || 0;
     if (!hours) return false;
     const goal = Number(item.goal) || 0;
-    if (goal && !(item.goalAutoValue && goal === Number(item.goalAutoValue))) return false;
+    // A goal the user set stays; but a game Quick setup just marked Completed still waits for its Main story + extras hours.
+    const waitingForQuickSetup = useExtrasDefault && item.quickSetupPending;
+    if (goal && !(item.goalAutoValue && goal === Number(item.goalAutoValue)) && !waitingForQuickSetup) return false;
     const changed = goal !== hours || (item.quickSetupCompleted && Number(item.progress) < hours);
     item.goal = hours; item.goalAutoValue = hours;
     if (useExtrasDefault) {
       item.completionTargetHours = hours;
       item.progress = Math.max(Number(item.progress) || 0, hours);
-      delete item.quickSetupCompleted;
+      delete item.quickSetupCompleted; delete item.quickSetupPending;
     }
     return changed;
   }
@@ -6246,6 +6351,7 @@
     }
     const countNode = bar.querySelector("[data-select-count]"); countNode.textContent = `${selectedIds.size} ✓`; countNode.setAttribute("aria-label", `${selectedIds.size} selected`);
     bar.querySelectorAll('[data-select-act="status"],[data-select-act="favorite"],[data-select-act="delete"]').forEach(button => { button.disabled = selectedIds.size === 0; });
+    { const favButton = bar.querySelector('[data-select-act="favorite"]'); if (favButton) { const chosen = selectedItems(); const allFavorite = chosen.length > 0 && chosen.every(item => item.favorite); favButton.classList.toggle("is-all-favorite", allFavorite); favButton.setAttribute("aria-pressed", String(allFavorite)); const label = allFavorite ? "Remove from favorites" : "Add to favorites"; favButton.setAttribute("aria-label", label); favButton.title = label; } }
   }
   const selectedItems = () => items.filter(item => selectedIds.has(String(item.id)));
   async function onSelectBarClick(event) {
@@ -6269,10 +6375,12 @@
       if (!(await appConfirm(`Remove ${list.length} ${list.length === 1 ? "game" : "games"} from your collection?`, { title: "Remove games", confirmLabel: "Remove", danger: true }))) return;
       exitSelectMode(); removeItemsWithUndo(list);
     } else if (act === "status") {
+      const bulkStatusIcons = { Playing: "gamepad-2", Upcoming: "calendar-clock", Backlog: "bookmark", "On Hold": "circle-pause", Dropped: "circle-x", Completed: "circle-check" };
       const statuses = [...new Set(category("game")?.statuses || ["Backlog", "Playing", "On Hold", "Dropped", "Completed", "Upcoming"])];
       let dialog = $("#bulk-status-dialog");
       if (!dialog) { dialog = document.createElement("dialog"); dialog.id = "bulk-status-dialog"; dialog.className = "ios-action-sheet"; document.body.appendChild(dialog); }
-      dialog.innerHTML = `<div class="ios-action-group"><p>Set ${list.length} ${list.length === 1 ? "game" : "games"} to…</p>${statuses.map(status => `<button type="button" data-bulk-status="${esc(status)}">${esc(status)}</button>`).join("")}</div><div class="ios-action-group"><button type="button" data-bulk-status="">Cancel</button></div>`;
+      dialog.innerHTML = `<div class="ios-action-group"><p>Set ${list.length} ${list.length === 1 ? "game" : "games"} to…</p>${statuses.map(status => `<button type="button" data-bulk-status="${esc(status)}"><i data-lucide="${bulkStatusIcons[status] || "circle-dot"}" aria-hidden="true"></i><span>${esc(status)}</span></button>`).join("")}</div><div class="ios-action-group"><button type="button" data-bulk-status=""><i data-lucide="x" aria-hidden="true"></i><span>Cancel</span></button></div>`;
+      window.lucide?.createIcons?.({ root: dialog, attrs: { "aria-hidden": "true" } });
       dialog.onclick = event2 => {
         if (event2.target === dialog) { closePopup(dialog); return; }
         const choice = event2.target.closest("[data-bulk-status]"); if (!choice) return;
@@ -6654,6 +6762,7 @@
   window.Capacitor?.Plugins?.App?.addListener?.("backButton", () => {
     const openDialog = document.querySelector("dialog[open]");
     if (openDialog) { closePopup(openDialog); return; }
+    if (selectMode) { exitSelectMode(); return; }
     const backRoute = currentPageBackRoute();
     if (backRoute) { navigateBackTo(backRoute); return; }
     if (window.history.length > 1 && inAppNav) { window.history.back(); return; }
