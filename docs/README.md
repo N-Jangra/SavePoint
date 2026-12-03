@@ -1,6 +1,6 @@
 # SavePoint documentation
 
-These documents describe the current SavePoint source tree. Current 0.2.3 changes and validation status are in the [changelog](../CHANGELOG.md); remaining device and product gates are tracked in the [pending list](../../pending.md).
+These documents describe the current SavePoint source tree. Current 0.2.4 changes and validation status are in the [changelog](../CHANGELOG.md); remaining device and product gates are tracked in the [pending list](../../pending.md).
 
 - [App walkthrough](app-walkthrough.md) — current pages, responsive navigation, and local data behavior.
 - [Database analysis](database-analysis.md) — persistence model, read/write flow, and data boundaries.
@@ -13,4 +13,4 @@ These documents describe the current SavePoint source tree. Current 0.2.3 change
 - [Rust data core](../rust-data-core/README.md) — bounded native cache, ABI fallback and build/test commands.
 - [File layout](file-schema.md) — source and Android project structure.
 - [Requirements](requirements.md) — local preview and Android toolchain.
-- [Changelog](../CHANGELOG.md) — current 0.2.3 release notes and earlier history.
+- [Changelog](../CHANGELOG.md) — current 0.2.4 release notes and earlier history.

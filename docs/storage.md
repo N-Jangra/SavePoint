@@ -125,3 +125,9 @@ Settings → Storage → Artwork folder → "Check artwork folder" lists the tit
 ## Artwork pack backfill
 
 Settings → Storage → Artwork packs → "Build artwork packs" builds `art.pack` for every game folder from its existing picture files (`SplitAppBackend.backfillArtPacks`). It never deletes picture files, skips games whose pack is already complete, pauses while the app is hidden, while you scroll or tap and during a metadata sync, and also runs once automatically when the app is idle. It does nothing in Images only mode.
+
+## Storage page wording and price data (0.2.4)
+
+Settings → Storage lists Storage health after Storage breakdown and has an Image cache note: with a storage folder selected a verified copy is also saved there, so automatic cleanup may free the cached copy and reload it from the folder; without a folder the cache is the only offline copy, kept by automatic cleanup but removed by "Clear image cache".
+
+Steam prices are stored in two places. The game itself keeps `facts.price`, `facts.priceValue` and `facts.priceCurrency` (and the details copy of the price) after a refresh, so Statistics and the details page work offline. A small 12-hour lookup cache of Steam's per-currency prices for games opened from sources lives in localStorage under `<app key>_steam_prices`.

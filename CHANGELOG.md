@@ -2,6 +2,32 @@
 
 All notable changes are recorded here. The project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.2.4] — 2026-12-03
+
+### Added
+
+- Real Steam prices: for any currency other than USD, the details page asks Steam for that country's price and shows it instead of a converted USD price. Currencies Steam does not sell in (DKK, CZK, PKR) keep using the built-in conversion. Prices are cached for 12 hours.
+- Saved games refresh their price whenever their details open while online and keep it on the game (price, value and currency), so Statistics and the details page use the real figure. This also works for Mix games that have a SteamDB match.
+- Settings → Sync has "Sync all prices now" under Run now. Pulling down on Statistics → Detailed runs the same update for every saved game. Several games are priced per request.
+- Statistics → Overall has a Game time card showing total play time as months, days and hours.
+- Library multi-select: selected posters no longer get an accent frame; the status sheet shows an icon for every status; the heart in the bottom bar is filled when every selected game is a favorite and an outline when any is not; the device Back button and gesture switch multi-select off first.
+- Quick setup step 1: a game marked Completed waits for its Main story + extras hours and applies them (goal, progress and target) when the synced HowLongToBeat data arrives, even when the game already had a goal.
+- Settings → Storage: Storage health follows Storage breakdown, a corrected Image cache note was added, and the Artwork storage options use a stacked layout with an icon for each choice in the picker.
+- Settings → Device uses real icons for "Detail cache mode" and "Device benchmark".
+
+### Changed
+
+- Swipe-to-change-tab on a detail page only starts from the tab bar or the content below it.
+- The detail page delete button uses a bin icon.
+- The library header no longer has a select button; hold a game to start selecting.
+- Back on Settings → Statuses returns to where you came from (Tracking only when you came from Tracking).
+- Device benchmark transport select: calmer focus ring and more space below it.
+- Settings → Tracking no longer has an Exchange rate field; real Steam prices replace it for supported currencies.
+
+### Fixed
+
+- Choosing a game in the profile cover / profile photo picker no longer reports "No saved image copy" when the game has saved artwork or packs.
+
 ## [0.2.3] — 2026-12-02
 
 ### Added
