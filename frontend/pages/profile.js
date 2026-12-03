@@ -98,7 +98,7 @@
 
   // A pinned profile image is one specific picture of one game (cover, thumbnail, background or screenshot).
   function candidatesOf(item, kind) {
-    const cached = profileCandidateCache.get(item); if (cached?.[kind]) return cached[kind];
+    const cached = profileCandidateCache.get(item); if (cached?.[kind]?.length) return cached[kind];
     const landscape = KINDS[kind].landscape, local = item.localImageData || {}, details = item.cachedDetails || {}, groups = [], seen = new Set();
     const group = title => { const row = { title, images: [] }; groups.push(row); return row; };
     const add = (row, label, remote, localSrc) => {
@@ -122,7 +122,7 @@
     }
     const order = landscape ? [backgrounds, ...groups.filter(row => row !== backgrounds && row !== covers), covers] : [covers, ...groups.filter(row => row !== backgrounds && row !== covers), backgrounds];
     const result = [...new Set(order)].filter(row => row.images.length);
-    profileCandidateCache.set(item, { ...(cached || {}), [kind]: result }); return result;
+    if (result.length) profileCandidateCache.set(item, { ...(cached || {}), [kind]: result }); return result;
   }
   const flatCandidates = (item, kind) => candidatesOf(item, kind).flatMap(row => row.images);
   function pinnedSrc(item, kind, prefs) {
@@ -304,6 +304,8 @@
   window.SplitAppPages.showMoreFavorites = () => { favoritesShown += 60; };
   window.SplitAppPages["profile-cover"] = profileCoverPage;
   window.SplitAppPages.coverCandidates = (item, kind) => flatCandidates(item, kind);
+  // Artwork finishes loading after the picker opens; forget any earlier (empty) answer for that title.
+  window.SplitAppPages.resetCoverCandidates = item => { if (item) profileCandidateCache.delete(item); };
   window.SplitAppPages.browseCover = (kind, id) => { browse[kind] = id || ""; if (!id) browseLoading[kind] = ""; };
   window.SplitAppPages.setCoverBrowseLoading = (kind, id, expected = "") => {
     if (id) { browseLoading[kind] = String(id); return true; }
