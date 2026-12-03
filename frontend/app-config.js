@@ -23,5 +23,5 @@ window.APP_CONFIG = {
       ]
     }
   ],
-  "version": "0.2.2"
+  "version": "0.2.4"
 };
