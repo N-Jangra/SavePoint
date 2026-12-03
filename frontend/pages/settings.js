@@ -209,10 +209,11 @@
         discover: ["search", "compass", "globe", "telescope", "binoculars", "sparkles", "eye", "map", "navigation", "radar", "zap", "star", "search-check", "scan-search", "earth", "satellite-dish"],
         explore: ["compass", "map", "globe", "telescope", "rocket", "sparkles", "mountain", "ship", "milestone", "signpost", "footprints", "trees", "sailboat", "plane", "map-pinned", "orbit"],
         statistics: ["pie-chart", "bar-chart-2", "bar-chart-3", "trending-up", "activity", "line-chart", "gauge", "chart-bar", "chart-pie", "flame", "sigma", "chart-column", "chart-area", "radar", "target"],
+        steam: ["badge-percent", "tag", "tags", "ticket-percent", "percent", "shopping-cart", "store", "chart-no-axes-column-increasing", "trending-up", "calendar-days", "flame", "gamepad-2", "gift", "sparkles", "zap", "circle-dollar-sign"],
         settings: ["settings", "sliders-horizontal", "cog", "wrench", "settings-2", "sliders", "toggle-left", "circle-user", "sparkles", "square-menu", "list-checks", "user-cog", "sliders-vertical", "user-round-cog", "shield-check", "key"]
       };
       const readable = name => String(name || "circle").replace(/-/g, " ");
-      const sections = (navItems || []).map(item => {
+      const sections = [...(navItems || []).slice(0, -1), { key: "steam", label: "Steam", icon: "badge-percent" }, ...(navItems || []).slice(-1)].map(item => {
         const current = prefs.navIcons[item.key] || item.icon;
         const base = choicesByKey[item.key] || choicesByKey.discover;
         const choices = [...new Set([...(item.key === "dashboard" ? ["controller"] : []), ...base.map(name => safeLucideName(name, "")).filter(Boolean)])];

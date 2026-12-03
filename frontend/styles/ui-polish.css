@@ -2619,3 +2619,112 @@ body[data-page="statistics"] .stats-time-summary{display:grid;grid-template-colu
 body[data-page="statistics"] .stats-time-summary .stats-reference-card{padding:14px}
 body[data-page="statistics"] .stats-time-summary .stats-reference-number h2{margin-bottom:0;padding-bottom:12px;font-size:14px}
 body[data-page="statistics"] .stats-time-summary .profile-time-values{border-top:0;padding-top:14px}
+
+/* Experimental Steam sales and charts page */
+.steam-page{--sp-accent:var(--accent,#7c5cff);--sp-line:var(--line,rgba(255,255,255,.08));--sp-surface:var(--surface,#131318);--sp-muted:var(--muted,#9898a6);display:grid;gap:10px;align-content:start;padding-bottom:24px}
+.steam-header{position:sticky;top:0;z-index:5;display:grid;gap:8px;margin:0 -2px;padding-bottom:4px;background:var(--bg,#09090c);border-bottom:1px solid var(--sp-line)}
+.steam-tabs{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;border-bottom:1px solid var(--sp-line)}
+.steam-tab{position:relative;padding:15px 4px;border:0;background:none;color:var(--sp-muted);font-size:12px;font-weight:700;letter-spacing:.08em}
+.steam-tab.active{color:inherit}
+.steam-tab.active::after{content:"";position:absolute;bottom:0;left:16%;right:16%;height:2.5px;border-radius:2px;background:var(--sp-accent);box-shadow:0 0 10px var(--sp-accent)}
+.steam-toolbar{display:flex;gap:10px}
+.steam-search{display:flex;flex:1;align-items:center;gap:10px;height:42px;padding:0 14px;border:1px solid var(--sp-line);border-radius:999px;background:var(--sp-surface)}
+.steam-search:focus-within{border-color:var(--sp-accent)}
+.steam-search svg{width:17px;height:17px;flex:none;color:var(--sp-muted)}
+.steam-search input{width:100%;border:0;outline:0;background:none;color:inherit;font-size:14px}
+.steam-filter-btn{display:grid;place-items:center;flex:none;width:42px;height:42px;border:1px solid var(--sp-line);border-radius:14px;background:var(--sp-surface);color:inherit}
+.steam-chips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 6px;scrollbar-width:none}
+.steam-chips::-webkit-scrollbar{display:none}
+.steam-chip{flex:none;padding:7px 14px;border:1px solid var(--sp-line);border-radius:999px;background:var(--sp-surface);color:var(--sp-muted);font-weight:600;font-size:.8rem;white-space:nowrap}
+.steam-chip.active{border-color:var(--sp-accent);background:var(--accent-soft,rgba(124,92,255,.16));color:var(--accent-text,#c4b5fd)}
+.steam-meta{display:flex;justify-content:space-between;gap:8px;padding:0 2px;color:var(--sp-muted);font-size:.75rem}
+.steam-meta strong{color:inherit;font-weight:600}
+.steam-list{display:grid;gap:10px}
+.steam-card{display:flex;align-items:center;gap:12px;width:100%;padding:10px;border:1px solid var(--sp-line);border-radius:16px;background:var(--sp-surface);color:inherit;text-align:left}
+.steam-card:active{transform:scale(.99);border-color:var(--sp-accent)}
+.steam-thumb{flex:none;width:92px;height:46px;border-radius:10px;background:var(--surface-2,#1b1b22);overflow:hidden}
+.steam-thumb img{display:block;width:100%;height:100%;object-fit:cover}
+.steam-info{display:grid;gap:4px;flex:1;min-width:0}
+.steam-title{overflow:hidden;font-size:.9rem;font-weight:600;text-overflow:ellipsis;white-space:nowrap}
+.steam-tags{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.steam-sub{color:var(--sp-muted);font-size:.7rem}
+.steam-price-col{display:flex;flex:none;flex-direction:column;align-items:flex-end;gap:3px}
+.steam-price-row{display:flex;align-items:center;gap:6px}
+.steam-pill{padding:3px 7px;border-radius:7px;background:#66b836;color:#091304;font-size:.72rem;font-weight:800}
+.steam-pill.small{padding:1px 5px;font-size:.62rem}
+.steam-final{font-size:.9rem;font-weight:700;font-variant-numeric:tabular-nums}
+.steam-orig{color:var(--sp-muted);font-size:.7rem;opacity:.8}
+.steam-rank{flex:none;width:24px;color:var(--sp-muted);font-size:13px;font-weight:800;text-align:center}
+.steam-rank.top-1{color:#fbbf24}.steam-rank.top-2{color:#cbd5e1}.steam-rank.top-3{color:#d97706}
+.steam-peakwrap{display:flex;align-items:center;gap:6px}
+.steam-track{flex:1;max-width:72px;height:4px;border-radius:4px;background:var(--surface-2,#1b1b22);overflow:hidden}
+.steam-track i{display:block;height:100%;border-radius:4px;background:var(--sp-accent)}
+.steam-stats{display:grid;flex:none;gap:2px;text-align:right}
+.steam-live{display:flex;align-items:center;justify-content:flex-end;gap:5px;color:#66b836;font-size:.9rem;font-weight:700;font-variant-numeric:tabular-nums}
+.steam-dot{width:6px;height:6px;border-radius:50%;background:#66b836;box-shadow:0 0 6px #66b836}
+.steam-strip{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;padding:8px;border:1px solid var(--sp-line);border-radius:16px;background:var(--sp-surface)}
+.steam-day{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 2px;border:0;border-radius:12px;background:none;color:inherit}
+.steam-day .dow{color:var(--sp-muted);font-size:10px;font-weight:600;text-transform:uppercase}
+.steam-day .dom{font-size:14px;font-weight:700}
+.steam-day .dot{width:4px;height:4px;border-radius:50%;background:var(--sp-accent)}
+.steam-day.active{background:var(--sp-accent)}
+.steam-day.active .dow,.steam-day.active .dom{color:#fff}
+.steam-day.active .dot{background:#fff}
+.steam-group{display:flex;align-items:center;gap:8px;margin-top:4px;color:var(--sp-muted);font-size:.72rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.steam-group::after{content:"";flex:1;height:1px;background:var(--sp-line)}
+.steam-plus{flex:none;display:grid;place-items:center;width:34px;height:34px;border:1px solid var(--sp-line);border-radius:10px;background:var(--surface-2,#1b1b22);font-size:18px}
+.steam-pager{display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--sp-muted);font-weight:600;font-size:.8rem}
+.steam-pages{display:flex;align-items:center;gap:12px}
+.steam-per-page{display:flex;align-items:center;gap:6px;font-size:.72rem}
+.steam-per-page select{min-height:38px;padding:0 8px;border:1px solid var(--sp-line);border-radius:12px;background:var(--sp-surface);color:inherit}
+.steam-links{display:grid;gap:8px}
+.steam-note{margin:8px 2px;color:var(--sp-muted);font-size:.85rem;text-align:center}
+.steam-note svg{vertical-align:-3px;width:16px;height:16px}
+.steam-foot{font-size:.72rem}
+.steam-retry,.steam-external{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border-radius:13px}
+body[data-page="steam"] .topbar{display:none}
+.steam-more{display:flex;align-items:center;justify-content:center;gap:6px;color:var(--muted);font-size:.75rem;text-decoration:none}
+.steam-more svg{width:14px;height:14px}
+.steam-header{margin:0 calc(var(--gutter,16px) * -1);padding:env(safe-area-inset-top) var(--gutter,16px) 4px;border-top:0}
+.steam-tabs{margin:0 calc(var(--gutter,16px) * -1);padding:0 var(--gutter,16px)}
+.steam-tabs,.steam-tab{border-radius:0}
+.steam-tab.active::after{left:0;right:0}
+.steam-pager{padding-top:12px;border-top:1px solid var(--sp-line)}
+.steam-per-page{font-size:.85rem;font-weight:500;gap:10px}
+.steam-per-page select{min-height:40px;padding:0 10px;border-radius:12px;font-weight:700;font-size:.9rem}
+.steam-pages{gap:0;padding:0 6px;border:1px solid var(--sp-line);border-radius:14px;background:var(--sp-surface);color:inherit}
+.steam-pages>span{padding:0 10px;font-weight:700;font-size:.9rem}
+.steam-pg{min-height:40px;padding:0 10px;border:0;background:none;color:inherit;font-weight:700;font-size:.9rem;box-shadow:none}
+.steam-pg:disabled{color:var(--sp-muted);opacity:.7}
+.steam-filter-btn{position:relative}
+.steam-filter-btn.has-filters{border-color:var(--sp-accent);color:var(--accent-text,#c4b5fd)}
+.steam-filter-btn b{position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:var(--sp-accent);color:#fff;font-size:.65rem;line-height:18px;text-align:center}
+.steam-filters{display:grid;gap:12px;padding:14px;border:1px solid var(--sp-line);border-radius:16px;background:var(--sp-surface)}
+.steam-field{display:grid;gap:6px;font-size:.72rem;color:var(--sp-muted);font-weight:600}
+.steam-field input,.steam-field select{min-height:40px;width:100%;padding:0 10px;border:1px solid var(--sp-line);border-radius:12px;background:var(--surface-2,#1b1b22);color:inherit;font-size:.9rem}
+.steam-field-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.steam-fchips{display:flex;flex-wrap:wrap;gap:6px}
+.steam-fchips .steam-chip{padding:5px 11px;font-size:.75rem}
+.steam-check{display:flex;align-items:center;gap:8px;font-size:.85rem}
+.steam-filter-actions{display:flex;gap:10px;justify-content:flex-end}
+.steam-monthbar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid var(--sp-line);border-radius:16px;background:linear-gradient(135deg,var(--accent-soft,rgba(124,92,255,.16)),var(--sp-surface) 70%)}
+.steam-monthbar>div{display:grid;text-align:center}
+.steam-monthbar strong{font-size:1.05rem}
+.steam-monthbar span{color:var(--sp-muted);font-size:.72rem}
+.steam-arrow{width:38px;height:38px;border:1px solid var(--sp-line);border-radius:12px;background:var(--sp-surface);color:inherit;font-size:20px}
+.steam-arrow:disabled{opacity:.35}
+.steam-months{display:flex;gap:8px;overflow-x:auto;padding:2px 0 4px;scrollbar-width:none}
+.steam-months::-webkit-scrollbar{display:none}
+.steam-months .steam-chip small{opacity:.7;margin-left:2px}
+.steam-group small{margin-left:auto;order:2;font-weight:600}
+.steam-group::after{order:1}
+.steam-filter-dialog .steam-filters{max-height:68vh;overflow-y:auto;border:0;border-radius:0;background:transparent;padding:14px 18px 18px}
+.steam-skeleton{pointer-events:none}
+.steam-skeleton i{display:block;border-radius:8px;background:linear-gradient(90deg,var(--surface-2,#1b1b22) 25%,color-mix(in srgb,var(--surface-2,#1b1b22) 70%,#fff 12%) 50%,var(--surface-2,#1b1b22) 75%);background-size:200% 100%;animation:steam-shimmer 1.3s infinite linear}
+.steam-skeleton .sk-thumb{flex:none;width:92px;height:46px;border-radius:10px}
+.steam-skeleton .sk-line{height:12px;width:80%}
+.steam-skeleton .sk-line.short{width:45%;height:9px}
+.steam-skeleton .sk-price{flex:none;width:64px;height:30px}
+@keyframes steam-shimmer{to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){.steam-skeleton i{animation:none}}
+.steam-page .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}

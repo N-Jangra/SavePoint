@@ -60,7 +60,7 @@ function safeJoin(base, target) {
   return relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative) ? null : resolved;
 }
 
-const ALLOWED_SOURCE_HOSTS = new Set(['store.steampowered.com', 'howlongtobeat.com', 'www.freetogame.com', 'api.rawg.io', 'api.igdb.com']);
+const ALLOWED_SOURCE_HOSTS = new Set(['store.steampowered.com', 'api.steampowered.com', 'howlongtobeat.com', 'www.freetogame.com', 'api.rawg.io', 'api.igdb.com']);
 
 async function proxyRequest(targetUrl, req, res) {
   let target;
