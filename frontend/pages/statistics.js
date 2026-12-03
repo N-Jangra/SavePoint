@@ -48,6 +48,10 @@
     }).join("");
     const marathonPanel = `<article class="stats-reference-card stats-reference-table-card"><h2>Biggest play sessions</h2><div class="stats-reference-table stats-reference-marathon-table"><div class="stats-reference-table-head"><span>GAME</span><span>PLAYED</span><span>DONE</span></div>${marathonRows || `<p class="stats-reference-empty">Log playtime on your games to build this list.</p>`}</div></article>`;
 
+    // Total play time as months / days / hours (same card the Series/Movie stats show in ScreenMark).
+    const timeParts = (() => { let hours = Math.max(0, Math.floor(totalHours)); const months = Math.floor(hours / 720); hours %= 720; const days = Math.floor(hours / 24); hours %= 24; return { months, days, hours }; })();
+    const timeValue = (value, label) => `<span class="profile-time-value"><strong>${value}</strong><small>${label}</small></span>`;
+    const timeSummary = `<div class="stats-time-summary"><article class="stats-reference-card stats-reference-number"><h2>Game time</h2><div class="profile-time-values">${timeValue(timeParts.months, "MONTHS")}${timeValue(timeParts.days, "DAYS")}${timeValue(timeParts.hours, "HOURS")}</div></article></div>`;
     const board = `<div class="stats-reference-board">
       <article class="stats-reference-card stats-reference-chart-card"><h2>Time spent playing</h2>${chartMarkup(timeRows, "HOURS BY GAME", "Playtime details will appear here as you log hours on your games.")}</article>
       ${bigNumberCard("Total hours played", Math.round(totalHours).toLocaleString(), `Across ${total.toLocaleString()} ${total === 1 ? "game" : "games"} in your library`)}
@@ -68,7 +72,7 @@
     // Detailed = the play-time page (hours by game, split by status); its own back header is replaced by the shared one above.
     const detailed = (window.SplitAppPages.statisticsDetailed?.(context) || "").replace(/<header class="detail-page-heading analytics-page-heading">[\s\S]*?<\/header>/, "");
     const heading = `<header class="detail-page-heading analytics-page-heading"><button type="button" class="detail-back" data-go="profile"><span aria-hidden="true">‹</span> Profile</button><strong>Statistics</strong><span class="detail-heading-spacer" aria-hidden="true"></span></header>`;
-    return `<section class="stats-page"><section class="stats-overview">${heading}${toggle}${total ? (detailedView ? `<div class="stats-detailed-view">${detailed}</div>` : board) : ""}</section>${empty}</section>`;
+    return `<section class="stats-page"><section class="stats-overview">${heading}${toggle}${total ? (detailedView ? `<div class="stats-detailed-view">${detailed}</div>` : timeSummary + board) : ""}</section>${empty}</section>`;
   };
 
   // The page is a pure function of the library and a few preferences, so identical inputs reuse the previous HTML.

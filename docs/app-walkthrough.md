@@ -84,3 +84,12 @@ The Sync page's Back button returns to the page it was opened from: Home or a ga
 
 - **Device benchmark (`#settings/device-benchmark`):** Configure, Results and Cache mode tabs. Pick operation groups, pages and cache paths, run them on the device, and compare JavaScript + IndexedDB, Rust cache and Rust + JavaScript timings. The Results tab suggests a mode when all three paths ran with at least three passes. Settings → Device also holds the Detail cache mode picker.
 - **Library multi-select:** hold a game in a library list to start selecting, tap games to add or remove them, then use the bottom bar to change status, toggle favorite, delete or finish. Selected posters are blurred with a centred tick.
+
+## Prices, statistics and multi-select updates (0.2.4)
+
+- **Steam prices:** with a Currency display other than USD, the details page asks Steam for that country's price (28 currencies; DKK, CZK and PKR still convert from USD). Saved games refresh and keep their price whenever their details open online. Settings → Sync → "Sync all prices now" and pulling down on Statistics → Detailed update every saved game with a Steam match. The Exchange rate setting was removed; built-in rates remain only as a fallback.
+- **Statistics → Overall:** a Game time card shows total play time as months, days and hours.
+- **Library multi-select:** no select button in the header (hold a game instead); selected posters have no frame; the status sheet has icons; the heart is filled only when every selected game is a favorite; Back turns selection off first.
+- **Quick setup:** a game marked Completed in step 1 takes its Main story + extras hours (goal, progress and target) when the synced data arrives.
+- **Storage (`#settings/storage-details`):** Storage health follows Storage breakdown; an Image cache note and icons for the Artwork storage options were added.
+- **Profile cover and photo picker:** picking a game re-reads its saved artwork before listing pictures.

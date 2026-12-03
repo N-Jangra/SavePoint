@@ -32,15 +32,17 @@
   };
   window.visualViewport?.addEventListener("resize", syncSoftKeyboardState, { passive: true });
   window.addEventListener("resize", syncSoftKeyboardState, { passive: true });
-  const titles = { games: "Games", profile: "Profile", favorites: "Favorites", "profile-cover": "Edit profile", dashboard: "My games", library: "My games", discover: "Explore", explore: "Explore", mix: "Mix fetch", setup: "Quick setup", achievements: "Achievements", details: "Details", add: "Add Game", "import-preview": "Import List", export: "Export", sync: "Metadata Sync", statistics: "Statistics", settings: "Settings" };
+  const titles = { steam: "Steam", games: "Games", profile: "Profile", favorites: "Favorites", "profile-cover": "Edit profile", dashboard: "My games", library: "My games", discover: "Explore", explore: "Explore", mix: "Mix fetch", setup: "Quick setup", achievements: "Achievements", details: "Details", add: "Add Game", "import-preview": "Import List", export: "Export", sync: "Metadata Sync", statistics: "Statistics", settings: "Settings" };
   // Three tabs, like ScreenMark: Games (ongoing + upcoming), Explore (search and browse sources), Profile.
   const navItems = [
     { key: "games", label: "Games", icon: "gamepad-2", locked: true },
     { key: "discover", label: "Explore", icon: "compass" },
     { key: "profile", label: "Profile", icon: "user-round", locked: true }
   ];
+  const steamNavItem = { key: "steam", label: "Steam", icon: "badge-percent" };
   // Which tab a page belongs to (details follow the page they were opened from).
   const navKeyFor = () => page === "games" ? "games"
+    : page === "steam" || (page === "details" && detailReturnPage.startsWith("steam")) ? "steam"
     : page === "discover" || page === "mix" || page === "explore" ? "discover"
     : page === "details" ? (detailReturnPage === "games" ? "games" : detailReturnPage.startsWith("discover") ? "discover" : "profile")
     : "profile";
@@ -713,8 +715,11 @@
   function renderBottomBar() {
     const bar = $("#bottom-bar");
     if (!bar) return;
-    const byKey = new Map(navItems.map(item => [item.key, item]));
-    bar.innerHTML = prefs.navBar.order.filter(key => prefs.navBar.visible[key] !== false).map(key => {
+    const byKey = new Map([...navItems, steamNavItem].map(item => [item.key, item]));
+    // Steam sits fixed in the third place, just before the last button (Profile).
+    const barOrder = prefs.navBar.order.filter(key => key !== "steam" && prefs.navBar.visible[key] !== false);
+    barOrder.splice(Math.max(0, barOrder.length - 1), 0, "steam");
+    bar.innerHTML = barOrder.map(key => {
       const item = byKey.get(key); if (!item) return "";
       const icon = prefs.navIcons[key] || item.icon;
       const iconMarkup = key === "dashboard" && icon === "controller" ? '<img src="icons/controller.svg" alt="">' : `<i data-lucide="${safeLucideName(icon)}"></i>`;
@@ -725,7 +730,7 @@
   function renderSidebar() {
     const sidebar = $("#sidebar-nav");
     if (!sidebar) return;
-    sidebar.innerHTML = navItems.map(item => {
+    sidebar.innerHTML = [...navItems.slice(0, -1), steamNavItem, ...navItems.slice(-1)].map(item => {
       const icon = prefs.navIcons[item.key] || item.icon;
       const iconMarkup = item.key === "dashboard" && icon === "controller" ? '<img src="icons/controller.svg" alt="">' : `<i data-lucide="${safeLucideName(icon)}"></i>`;
       return `<button type="button" class="sidebar-nav-button${navKeyFor() === item.key ? " active" : ""}" data-sidebar-page="${item.key}" aria-current="${navKeyFor() === item.key ? "page" : "false"}"><span class="sidebar-nav-icon" aria-hidden="true">${iconMarkup}</span><span>${esc(item.label)}</span></button>`;
@@ -884,7 +889,7 @@
     if (fullLogs.logcat && settingsGroup === "logcat") logEntries = mergeLogLists(fullLogs.logcat, logEntries);
     if (fullLogs.history && settingsGroup === "history") changeLog = mergeLogLists(fullLogs.history, changeLog);
     const libraryStatus = page === "library" ? new URLSearchParams(location.hash.split("?")[1] || "").get("status") || "" : "";
-    return { packBackfill: packBackfillView(), artScan: artScanView(), setup: setupState, statsView, gamesTab, gamesView, libraryState, libraryStatus, libraryLoading, selectMode, favoritePickerMode, statusOptions, protectedStatuses: PROTECTED_STATUSES, libraryStatusGroups, achievementId, logQuery, logFrom, logTo, changeLog, settingsOrigin, exportOptions, itemCount: items.length, statsLimits, storagePersistence, libraryBytes: page === "settings" ? estimateLibraryBytes() : 0, dataRevision: localMutationRevision, dashboardRendered: dashboardRenderedCounts(), syncJob, syncCounts, syncShown, reviewShown, syncBackHref, reviewItems: page === "sync" ? items.filter(item => item.matchReview?.length).map(item => ({ ...item, matchReview: item.matchReview.map(flag => ({ ...flag, name: window.SplitAppSources?.list?.().find(source => source.key === flag.key)?.name || flag.key })) })) : [], config, prefs, items, history, logEntries, activeCategory, libraryQuery, discoverQuery, addMetadataQuery, mixQuery: exploreQuery, importState, nativeAndroid, dashboardPageSize, statsRange, statsSubpage, statsActivityDate, settingsGroup, settingsParam, settingsFrom, discoverSource, dashboardStatusFilter, dashboardPlatformFilter, matchesPlatform, detailItemId, detailPreview, detailStackSize: detailStack.length, detailTab, detailEditMode, editingItem: itemById(entryDraftId) || null, addReturnPage, navItems, metadataSourceFilter, performanceBenchmark, performanceBenchmarkSelection,
+    return { steamPage: Object.assign(steamPageState, { rows: page === "steam" ? steamRows() : null }), packBackfill: packBackfillView(), artScan: artScanView(), setup: setupState, statsView, gamesTab, gamesView, libraryState, libraryStatus, libraryLoading, selectMode, favoritePickerMode, statusOptions, protectedStatuses: PROTECTED_STATUSES, libraryStatusGroups, achievementId, logQuery, logFrom, logTo, changeLog, settingsOrigin, exportOptions, itemCount: items.length, statsLimits, storagePersistence, libraryBytes: page === "settings" ? estimateLibraryBytes() : 0, dataRevision: localMutationRevision, dashboardRendered: dashboardRenderedCounts(), syncJob, syncCounts, syncShown, reviewShown, syncBackHref, reviewItems: page === "sync" ? items.filter(item => item.matchReview?.length).map(item => ({ ...item, matchReview: item.matchReview.map(flag => ({ ...flag, name: window.SplitAppSources?.list?.().find(source => source.key === flag.key)?.name || flag.key })) })) : [], config, prefs, items, history, logEntries, activeCategory, libraryQuery, discoverQuery, addMetadataQuery, mixQuery: exploreQuery, importState, nativeAndroid, dashboardPageSize, statsRange, statsSubpage, statsActivityDate, settingsGroup, settingsParam, settingsFrom, discoverSource, dashboardStatusFilter, dashboardPlatformFilter, matchesPlatform, detailItemId, detailPreview, detailStackSize: detailStack.length, detailTab, detailEditMode, editingItem: itemById(entryDraftId) || null, addReturnPage, navItems, metadataSourceFilter, performanceBenchmark, performanceBenchmarkSelection,
       detailData, detailError, detailLoading, detailReturnPage, detailRestorePending, trashRows: page === "settings" && settingsGroup === "trash" ? readTrash() : [], category, labelCategory, defaultStatus, esc, safeLucideName, isLocalImageUrlAvailable: localImageUrlAvailable };
   }
   function dashboardSortedItems(context = pageContext()) {
@@ -1724,6 +1729,7 @@
     const content = $("#page-content");
     deferredImageObserver?.disconnect();
     if (page !== "settings") lastOutsidePage = page;
+    if (page === "details") setTimeout(ensureSteamPrice, 0); else steamSavedChecked.clear();
     if (page === "settings" && renderedSettingsGroup === undefined) settingsOrigin = lastOutsidePage || "";
     if (page === "settings") { if (settingsGroup !== renderedSettingsGroup) { settingsFrom = renderedSettingsGroup || ""; renderedSettingsGroup = settingsGroup; } } else renderedSettingsGroup = undefined;
     const route = page === "settings" ? `settings/${settingsGroup || "index"}` : page === "statistics" && statsSubpage ? `statistics/${statsSubpage}` : page === "library" && libraryRouteStatuses.has(new URLSearchParams(location.hash.split("?")[1] || "").get("status")) ? `library/${libraryState.status}` : page;
@@ -1769,6 +1775,7 @@
     else if (page === "discover" && discoverQuery.trim() && discoverQuery === discoverSubmitted) { if (!discoverInFlight || discoverInFlight !== `${discoverSource}|${discoverQuery}|${config.categories[0].key}`) discover(); }
     else if (page === "discover") loadDiscoverSuggestions();
     if (page === "mix") paintMixResults();
+    if (page === "steam") loadSteamPage();
     if (page === "statistics") { const chart = $(".stats-activity-chart-month"); if (chart) chart.scrollLeft = chart.scrollWidth; }
     if (preservePageState) {
       const controls = [...content.querySelectorAll("input, textarea, select")];
@@ -3146,12 +3153,14 @@
     // Remember the Quick setup preference even when the source has not returned
     // playtime estimates yet; applyDefaultGoal fills it when details arrive.
     item.completionTarget = "extrasHours";
+    item.quickSetupPending = true; // cleared once the Main story + extras hours have been applied
     const target = completionChoices(item).find(option => option.key === "extrasHours") || completionChoices(item)[0];
     if (target) {
       item.completionTargetHours = target.hours;
       item.goal = target.hours;
       item.goalAutoValue = target.hours;
       item.progress = Math.max(Number(item.progress) || 0, target.hours);
+      if (target.key === "extrasHours") delete item.quickSetupPending;
     } else if (Number(item.goal) > 0) {
       item.completionTargetHours = Number(item.goal);
       item.goalAutoValue = Number(item.goal);
@@ -3458,6 +3467,163 @@
   }
   const syncSourceOn = key => prefs[`syncSrc_${key}`] !== false;
   function detailSettings({ forceRefresh = false } = {}) { return { syncTimeout: prefs.syncTimeout, syncRetries: prefs.syncRetries, syncRetryDelay: prefs.syncRetryDelay, syncMaxSources: prefs.syncMaxSources, syncOnly: (window.SplitAppSources?.available?.("game", prefs) || []).map(source => source.key).filter(syncSourceOn), metadataSources: prefs.metadataSources, apiKeys: prefs.apiKeys, sourceOptions: prefs.sourceOptions, offlineFallback: prefs.offlineFallback, metadataRefreshInterval: prefs.metadataRefreshInterval, forceRefresh }; }
+  // Real Steam store prices in the selected currency (Steam's own regional price, not a converted USD one).
+  // Currencies Steam does not sell in (e.g. DKK, CZK, PKR) simply keep using the conversion rate.
+  const steamPriceRegions = { USD: "us", EUR: "de", GBP: "gb", INR: "in", JPY: "jp", CAD: "ca", AUD: "au", NZD: "nz", CHF: "ch", CNY: "cn", HKD: "hk", SGD: "sg", KRW: "kr", BRL: "br", MXN: "mx", TRY: "tr", RUB: "ru", UAH: "ua", PLN: "pl", SEK: "se", NOK: "no", ZAR: "za", AED: "ae", SAR: "sa", THB: "th", IDR: "id", PHP: "ph", VND: "vn", MYR: "my" };
+  const steamPriceStore = new Map(), steamPriceTried = new Set(), STEAM_PRICE_TTL = 12 * 60 * 60 * 1000;
+  const steamPriceKey = (appId, code) => `${appId}|${code}`;
+  const steamPriceSaved = () => { try { return JSON.parse(localStorage.getItem(`${storageKey}_steam_prices`) || "{}") || {}; } catch (_) { return {}; } };
+  // The Steam app id comes from the game's own SteamDB match, a SteamDB link inside a Mix game, or the Buy-on-Steam link.
+  const steamAppIdOf = (item, details) => {
+    const own = String(item?.metadataSource === "steamdb" ? item.providerId || "" : "").replace(/^app:/, "");
+    const linked = String(item?.sourceIds?.steamdb || "").replace(/^app:/, "");
+    const fromUrl = String(details?.purchase?.url || item?.cachedDetails?.purchase?.url || "").match(/store\.steampowered\.com\/app\/(\d+)/)?.[1] || "";
+    return [own, linked, fromUrl].find(value => /^\d+$/.test(value)) || "";
+  };
+  window.SplitAppSteamPrice = {
+    appIdOf: steamAppIdOf,
+    get(appId, code) {
+      const key = steamPriceKey(appId, code); let row = steamPriceStore.get(key);
+      if (!row) { row = steamPriceSaved()[key]; if (row) steamPriceStore.set(key, row); }
+      return row && Date.now() - row.at < STEAM_PRICE_TTL ? row.text : "";
+    }
+  };
+  // Saved games re-check their price once each time they are opened while online, and keep the new price.
+  const steamSavedChecked = new Set();
+  function saveSteamPriceOnItem(item, row, code) {
+    const price = row.text, value = Number(row.value) || 0;
+    const details = item.cachedDetails;
+    if (details && !details.compact) {
+      if (details.purchase) details.purchase = { ...details.purchase, price };
+      if (Array.isArray(details.fields)) details.fields = details.fields.map(field => /^price$/i.test(String(field?.label || "")) ? { ...field, value: price } : field);
+      details.facts = { ...(details.facts || {}), price, priceValue: value, priceCurrency: code };
+    }
+    item.facts = { ...(item.facts || {}), price, priceValue: value, priceCurrency: code };
+    item.priceCheckedAt = Date.now();
+    persist({ ids: [item.id] }).then(() => { if (details && !details.compact && prefs.detailCacheMode !== "javascript") scheduleRustDetailRefill(item, details); }).catch(() => {});
+  }
+  // Experimental Steam sales and charts page (Settings → Tracking). Uses Steam's own public store and chart services,
+  // because steamdb.info itself blocks app requests; each list links out to the matching SteamDB page.
+  const steamAssetUrl = (row, kind) => { const a = row?.assets; return a?.asset_url_format && a[kind] ? `https://shared.akamai.steamstatic.com/store_item_assets/${a.asset_url_format.replace("${FILENAME}", a[kind])}` : ""; };
+  const steamDefaultFilters = () => ({ currency: "", type: "all", systems: [], maxPrice: "", minReviews: "", maxReviews: "", minRating: 0, minDiscount: 50, from: "", to: "", upcomingOnly: false, minPlayers: "" });
+  const steamPageState = { tab: "sales", chart: "live", chartSort: "rank", upView: "calendar", month: "", saleSort: "popular", query: "", perPage: 25, pageNo: 0, filters: steamDefaultFilters(), filtersOpen: false, sets: {}, rows: null, live: null, daily: null, names: {}, images: {}, loading: false, error: "", at: 0, currency: "", currencies: Object.keys(steamPriceRegions) };
+  const steamCode = () => steamPageState.filters.currency || window.SplitAppCurrency?.target?.(prefs) || "USD";
+  function steamSetKey() {
+    const state = steamPageState, f = state.filters, code = steamCode();
+    if (state.tab === "charts") return "";
+    const base = `${code}|${f.type}`;
+    return state.tab === "upcoming" ? `up|${base}` : `sales|${base}|${f.minDiscount}`;
+  }
+  function steamRows() { return steamPageState.sets[steamSetKey()]?.rows || null; }
+  const steamNormRow = (item, order) => {
+    const b = item.best_purchase_option || {}, final = Number(b.final_price_in_cents), p = item.platforms || {}, c = item.categories || {};
+    return { id: item.appid || item.id, name: item.name, image: steamAssetUrl(item, "small_capsule"), date: Number(item.release?.steam_release_date) || 0, percent: Number(b.discount_pct || b.bundle_discount_pct) || 0, original: Number(b.original_price_in_cents || b.price_before_bundle_discount) || (Number.isFinite(final) ? final : 0), final: Number.isFinite(final) ? final : 0, priceText: b.formatted_final_price || "", origText: b.formatted_original_price || b.formatted_price_before_bundle_discount || "", free: !!item.is_free, score: Number(item.reviews?.summary_filtered?.percent_positive) || 0, reviews: Number(item.reviews?.summary_filtered?.review_count) || 0, cats: [...(c.supported_player_categoryids || []), ...(c.feature_categoryids || []), ...(c.controller_categoryids || [])], sys: { windows: !!p.windows, mac: !!p.mac, linux: !!p.linux }, ends: Number(b.active_discounts?.[0]?.discount_end_date) || 0, order };
+  };
+  async function loadSteamPage(force = false) {
+    const state = steamPageState;
+    if (page !== "steam" || state.loading) return;
+    const code = steamCode(), region = steamPriceRegions[code] || "us", f = state.filters;
+    const key = state.tab === "charts" ? state.chart : steamSetKey();
+    const have = state.tab === "charts" ? state[state.chart] : state.sets[key]?.rows;
+    const stamp = state.tab === "charts" ? state.at : state.sets[key]?.at || 0;
+    if (have && !force && Date.now() - stamp < 10 * 60 * 1000) return;
+    if (!have && !force && state.error && Date.now() - state.at < 30000) return; // a failed load is not retried on every redraw
+    if (!navigator.onLine || prefs.metadataMode === "offline") { if (!have && !state.error) { state.error = "Go online to load Steam data."; render(); } return; }
+    state.loading = true; state.error = ""; render();
+    const settings = detailSettings({ forceRefresh: force }), request = url => window.SplitAppDiscovery.requestJson(url, settings);
+    const types = { game: { include_games: true }, dlc: { include_dlc: true }, software: { include_software: true } }[f.type] || { include_games: true, include_dlc: true, include_software: true };
+    const query = async (extra, start = 0) => {
+      const filters = { type_filters: types, ...extra };
+      const input = encodeURIComponent(JSON.stringify({ query: { start, count: 1000, sort: 12, filters }, context: { language: "english", country_code: region.toUpperCase() }, data_request: { include_release: true, include_reviews: true, include_assets: true, include_platforms: true } }));
+      const data = await request(`https://api.steampowered.com/IStoreQueryService/Query/v1/?input_json=${input}`);
+      return { items: data?.response?.store_items || [], total: Number(data?.response?.metadata?.total_matching_records) || 0 };
+    };
+    try {
+      if (state.tab === "charts") {
+        const endpoint = state.chart === "live" ? "GetGamesByConcurrentPlayers" : "GetMostPlayedGames";
+        const data = await request(`https://api.steampowered.com/ISteamChartsService/${endpoint}/v1/`);
+        const ranks = (data?.response?.ranks || []).slice(0, 100);
+        const missing = ranks.map(row => row.appid).filter(id => !state.names[id]);
+        if (missing.length) {
+          const input = encodeURIComponent(JSON.stringify({ ids: missing.map(appid => ({ appid })), context: { language: "english", country_code: "US" }, data_request: { include_assets: true } }));
+          const named = await request(`https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=${input}`);
+          (named?.response?.store_items || []).forEach(row => { if (row?.appid && row.name) { state.names[row.appid] = row.name; state.images[row.appid] = steamAssetUrl(row, "small_capsule"); } });
+        }
+        state[state.chart] = ranks.map(row => ({ id: row.appid, rank: row.rank, name: state.names[row.appid] || `App ${row.appid}`, image: state.images[row.appid] || "", now: Number(row.concurrent_in_game) || 0, peak: Number(row.peak_in_game) || 0, last: Number(row.last_week_rank) || 0 }));
+        state.at = Date.now();
+      } else {
+        let rows = [];
+        if (state.tab === "sales") {
+          const first = await query({ price_filters: { min_discount_percent: Math.max(1, Number(f.minDiscount) || 1) } });
+          let items = first.items;
+          if (first.total > 1000) items = items.concat((await query({ price_filters: { min_discount_percent: Math.max(1, Number(f.minDiscount) || 1) } }, 1000)).items);
+          rows = items.map(steamNormRow).filter(row => row.id && row.name && row.percent > 0);
+        } else {
+          const [soon, recent] = await Promise.all([query({ coming_soon_only: true }), query({ released_only: true })]);
+          const seen = new Set(), monthAgo = Date.now() / 1000 - 31 * 86400;
+          [...soon.items, ...recent.items].forEach((item, order) => { const row = steamNormRow(item, order); if (row.id && row.name && row.date >= monthAgo && !seen.has(row.id)) { seen.add(row.id); rows.push(row); } });
+        }
+        state.sets[key] = { rows, at: Date.now() };
+      }
+    } catch (error) { state.error = error?.message || "Could not load Steam data."; state.at = Date.now(); }
+    finally { state.loading = false; if (page === "steam") render(); }
+  }
+  // One request can price many games (Steam allows several ids when only price_overview is asked for).
+  async function fetchSteamPrices(appIds, wanted) {
+    const code = steamPriceRegions[wanted] ? wanted : "USD", region = steamPriceRegions[code], found = new Map();
+    for (let index = 0; index < appIds.length; index += 20) {
+      const batch = appIds.slice(index, index + 20);
+      try {
+        const data = await window.SplitAppDiscovery.requestJson(`https://store.steampowered.com/api/appdetails?appids=${batch.map(encodeURIComponent).join(",")}&filters=price_overview&cc=${region}`, { ...detailSettings({ forceRefresh: true }) });
+        batch.forEach(id => { const price = data?.[id]?.data?.price_overview; if (price && price.currency === code && price.final_formatted) found.set(id, { text: String(price.final_formatted), value: Number(price.final) / 100, code }); });
+      } catch (_) {}
+    }
+    return found;
+  }
+  let allPricesRunning = false;
+  // Settings → Sync → "Sync all prices now": refresh the Steam price of every saved game that has a Steam match.
+  async function syncAllPrices() {
+    if (allPricesRunning) { toast("Prices are already updating."); return true; }
+    if (prefs.metadataMode === "offline" || !navigator.onLine) { toast("Go online to update prices."); return true; }
+    const wanted = window.SplitAppCurrency?.target?.(prefs) || "USD";
+    const linked = items.filter(item => item.category === "game").map(item => ({ item, appId: steamAppIdOf(item, item.cachedDetails) })).filter(row => row.appId);
+    if (!linked.length) { toast("No games with a Steam match to price."); return true; }
+    allPricesRunning = true; toast(`Updating prices for ${linked.length} ${linked.length === 1 ? "game" : "games"}…`);
+    try {
+      const prices = await fetchSteamPrices([...new Set(linked.map(row => row.appId))], wanted);
+      let updated = 0;
+      for (const { item, appId } of linked) { const row = prices.get(appId); if (!row) continue; saveSteamPriceOnItem(item, row, row.code); updated++; }
+      toast(updated ? `Updated ${updated} ${updated === 1 ? "price" : "prices"}.` : "No prices could be updated right now.");
+      render();
+    } finally { allPricesRunning = false; }
+    return true;
+  }
+  async function ensureSteamPrice() {
+    if (page !== "details" || !navigator.onLine || prefs.metadataMode === "offline") return;
+    const saved = !detailPreview && itemById(detailItemId);
+    const item = detailPreview || saved;
+    const appId = item ? steamAppIdOf(item, detailData) : "";
+    if (!item || !appId) return;
+    const wanted = window.SplitAppCurrency?.target?.(prefs) || "USD";
+    const code = steamPriceRegions[wanted] ? wanted : "USD", region = steamPriceRegions[code];
+    const key = steamPriceKey(appId, wanted);
+    if (saved) { if (steamSavedChecked.has(item.id + "|" + wanted)) return; steamSavedChecked.add(item.id + "|" + wanted); }
+    else if (window.SplitAppSteamPrice.get(appId, wanted) || steamPriceTried.has(key)) return;
+    steamPriceTried.add(key);
+    try {
+      const data = await window.SplitAppDiscovery.requestJson(`https://store.steampowered.com/api/appdetails?appids=${encodeURIComponent(appId)}&filters=price_overview&cc=${region}`, { ...detailSettings({ forceRefresh: true }) });
+      const price = data?.[appId]?.data?.price_overview;
+      // Only trust it when Steam really answered in the requested currency.
+      if (!price || price.currency !== code || !price.final_formatted) return;
+      const row = { text: String(price.final_formatted), value: Number(price.final) / 100, at: Date.now() };
+      if (code === wanted) {
+        steamPriceStore.set(key, row);
+        try { const store = steamPriceSaved(); store[key] = row; localStorage.setItem(`${storageKey}_steam_prices`, JSON.stringify(store)); } catch (_) {}
+      }
+      if (saved && itemById(item.id) === item) saveSteamPriceOnItem(item, row, code);
+      if (page === "details" && (detailPreview || itemById(detailItemId)) === item) render();
+    } catch (_) {}
+  }
   function detailCacheIsFresh(item) {
     const stamp = Number(item?.metadataFetchedAt || item?.cachedDetails?.fetchedAt || item?.cachedDetails?.facts?.fetchedAt || item?.facts?.fetchedAt) || 0;
     if (!stamp) return false;
@@ -4312,6 +4478,8 @@
     const fontInfo = { system:"Uses the font built into your device.", inter:"Clean, neutral, and easy to scan.", outfit:"Rounded geometric lettering with a friendly feel.", serif:"Traditional letterforms with a bookish feel.", monospace:"Even-width characters with a technical feel.", rounded:"Soft, friendly rounded letterforms.", poppins:"Geometric sans serif with a warm feel.", roboto:"Compact, familiar Android-style lettering.", nunito:"Soft shapes with highly readable text.", lato:"Open, balanced letterforms for longer reading.", merriweather:"Serif lettering tuned for comfortable reading.", "jetbrains-mono":"Clear monospaced lettering for detail.", "open-sans":"Open, friendly lettering for everyday reading.", montserrat:"Bold geometric lettering with a modern feel.", oswald:"Tall, condensed lettering for strong headings.", raleway:"Elegant, light geometric lettering.", ubuntu:"Warm, humanist lettering with a distinct character.", "playfair-display":"High-contrast serif lettering for a refined feel.", "fira-sans":"Readable humanist lettering designed for screens.", rubik:"Rounded, clean lettering with a modern shape.", quicksand:"Rounded, light lettering with a relaxed feel.", caveat:"Casual handwritten lettering with a personal feel." };
     const settingPreviewIcons = {
       detailCacheMode: { javascript: "braces", rust: "cpu", combined: "layers-2" },
+      artworkFormat: { both: "layers-2", images: "images", packs: "package" },
+      artworkMaxEdge: { 500: "image", 800: "scaling", 1000: "maximize", 1280: "expand" },
       textSize: { small: "type", normal: "text", large: "text-cursor-input" },
       animationSpeed: { off: "pause", fast: "zap", normal: "gauge", slow: "turtle", custom: "sliders-horizontal" },
       animationEasing: { smooth: "spline", spring: "activity", bouncy: "repeat", linear: "move-right" },
@@ -5077,6 +5245,7 @@
   }
   // Settings → Metadata Sync buttons: choose exactly which games a sync run covers.
   function runSyncAction(key) {
+    if (key === "syncRunPrices") { syncAllPrices(); return true; }
     const games = items.filter(item => item.category === "game");
     const enabled = enabledGameSourceKeys();
     const pick = {
@@ -5332,6 +5501,35 @@
     if (event.target.closest("[data-detail-image-prev]")) { showDetailImage(detailImagePosition - 1); return; }
     if (event.target.closest("[data-detail-image-next]")) { showDetailImage(detailImagePosition + 1); return; }
     if (event.target.id === "detail-image-modal") { closeDetailImage(); return; }
+    const steamTab = event.target.closest("[data-steam-tab]");
+    if (steamTab) { const key = steamTab.dataset.steamTab; steamPageState.tab = ["charts", "upcoming"].includes(key) ? key : "sales"; steamPageState.error = ""; steamPageState.pageNo = 0; render(); return; }
+    const steamView = event.target.closest("[data-steam-view]");
+    if (steamView) { steamPageState.upView = ["calendar", "soon", "released", "top"].includes(steamView.dataset.steamView) ? steamView.dataset.steamView : "calendar"; steamPageState.upDay = ""; steamPageState.pageNo = 0; render(); return; }
+    const steamDay = event.target.closest("[data-steam-day]");
+    if (steamDay) { steamPageState.upDay = steamPageState.upDay === steamDay.dataset.steamDay ? "" : steamDay.dataset.steamDay; steamPageState.pageNo = 0; render(); return; }
+    const steamSale = event.target.closest("[data-steam-sale]");
+    if (steamSale) { steamPageState.filters.minDiscount = Number(steamSale.dataset.steamSale) || 1; steamPageState.pageNo = 0; render(); return; }
+    if (event.target.closest("[data-steam-filter-toggle]")) { showPopup($("#steam-filter-dialog")); return; }
+    if (event.target.closest("[data-steam-filter-close]")) { closePopup($("#steam-filter-dialog")); return; }
+    const steamChipF = event.target.closest("[data-steam-fchip]");
+    if (steamChipF) { const on = steamChipF.classList.toggle("active"); steamChipF.setAttribute("aria-pressed", String(on)); return; }
+    if (event.target.closest("[data-steam-reset]")) { closePopup($("#steam-filter-dialog")); steamPageState.filters = steamDefaultFilters(); steamPageState.pageNo = 0; steamPageState.month = ""; render(); return; }
+    if (event.target.closest("[data-steam-apply]")) {
+      const panel = event.target.closest(".steam-filters"); closePopup($("#steam-filter-dialog")); const val = name => panel.querySelector(`[name="${name}"]`)?.value ?? "", group = name => [...panel.querySelectorAll(`[data-steam-fchip="${name}"].active`)].map(node => node.dataset.value);
+      Object.assign(steamPageState.filters, { currency: val("currency"), type: val("type") || "all", systems: group("systems"), maxPrice: val("maxPrice"), minReviews: val("minReviews"), maxReviews: val("maxReviews"), minRating: Number(val("minRating")) || 0, minDiscount: Number(val("minDiscount")) || 1, minPlayers: val("minPlayers") });
+      steamPageState.filtersOpen = false; steamPageState.error = ""; steamPageState.pageNo = 0; render(); return;
+    }
+    const steamMonth = event.target.closest("[data-steam-month]");
+    if (steamMonth) { steamPageState.month = steamMonth.dataset.steamMonth; steamPageState.pageNo = 0; render(); return; }
+    const steamSort = event.target.closest("[data-steam-sort]");
+    if (steamSort) { const state = steamPageState, order = state.tab === "charts" ? ["rank", "players", "name"] : ["popular", "discount", "price", "rating", "name"], keyName = state.tab === "charts" ? "chartSort" : "saleSort"; state[keyName] = order[(order.indexOf(state[keyName]) + 1) % order.length]; steamPageState.pageNo = 0; render(); return; }
+    const steamPageBtn = event.target.closest("[data-steam-page]");
+    if (steamPageBtn) { steamPageState.pageNo = Math.max(0, Number(steamPageBtn.dataset.steamPage) || 0); render(); document.querySelector(".steam-page")?.scrollIntoView({ block: "start" }); return; }
+    const steamChart = event.target.closest("[data-steam-chart]");
+    if (steamChart) { steamPageState.chart = steamChart.dataset.steamChart === "daily" ? "daily" : "live"; steamPageState.error = ""; steamPageState.pageNo = 0; render(); return; }
+    if (event.target.closest("[data-steam-refresh]")) { loadSteamPage(true); return; }
+    const steamOpen = event.target.closest("[data-steam-open]");
+    if (steamOpen) { openDiscoverDetails({ source: "steamdb", metadataSource: "steamdb", category: "game", providerId: `app:${steamOpen.dataset.steamOpen}`, title: steamOpen.dataset.steamTitle || "", image: steamOpen.dataset.steamImage || "", url: `https://steamdb.info/app/${steamOpen.dataset.steamOpen}/` }); return; }
     const statsViewButton = event.target.closest("[data-stats-view]");
     if (statsViewButton) { statsView = statsViewButton.dataset.statsView === "detailed" ? "detailed" : "overall"; render(); return; }
     const statsFilter = event.target.closest("[data-stats-filter]");
@@ -5533,9 +5731,13 @@
     if (coverTitle) {
       const kind = coverTitle.dataset.coverTitle, id = String(coverTitle.dataset.id), title = itemById(id);
       window.SplitAppPages.setCoverBrowseLoading?.(kind, id); window.SplitAppPages.browseCover(kind, id); render(); window.scrollTo({ top: 0, behavior: "auto" });
-      Promise.resolve(window.SplitAppBackend?.loadItemImages?.(title)).then(local => {
-        if (title && itemById(id) === title && local && Object.keys(local).length) title.localImageData = { ...(title.localImageData || {}), ...local };
-      }).catch(() => {}).finally(() => {
+      (async () => {
+        if (!title) return;
+        const merge = local => { if (itemById(id) === title && local && Object.keys(local).length) title.localImageData = { ...(title.localImageData || {}), ...local }; };
+        // Reads the on-device image store and the storage folder (packs included).
+        try { merge(await window.SplitAppBackend?.loadItemImages?.(title)); } catch (_) {}
+        window.SplitAppPages.resetCoverCandidates?.(title);
+      })().catch(() => {}).finally(() => {
         const activeRequest = window.SplitAppPages.setCoverBrowseLoading?.(kind, "", id);
         if (activeRequest && page === "profile-cover") render();
       });
@@ -5660,6 +5862,18 @@
     const needle = box.value.trim().toLocaleLowerCase();
     box.closest(".profile-cover-library")?.querySelectorAll("[data-title]").forEach(tile => { tile.hidden = Boolean(needle) && !tile.dataset.title.includes(needle); });
   });
+  document.addEventListener("input", event => {
+    const box = event.target.closest?.("[data-steam-search]");
+    if (!box) return;
+    steamPageState.query = box.value; steamPageState.pageNo = 0;
+    const caret = box.selectionStart; render();
+    const next = document.querySelector("[data-steam-search]");
+    if (next) { next.focus(); try { next.setSelectionRange(caret, caret); } catch (_) {} }
+  });
+  document.addEventListener("change", event => {
+    const size = event.target.closest?.("[data-steam-per-page]");
+    if (size) { steamPageState.perPage = Number(size.value) || 25; steamPageState.pageNo = 0; render(); }
+  });
   document.addEventListener("change", event => {
     const input = event.target;
     if (input.matches("[data-profile-avatar-file]")) {
@@ -5742,7 +5956,7 @@
   };
   document.addEventListener("touchstart", event => {
     const target = event.target, touch = event.touches[0];
-    if (event.touches.length !== 1 || !target?.closest?.(".detail-page") || target.closest("input, select, textarea, dialog")) { detailPageTouchSwipe = null; return; }
+    if (event.touches.length !== 1 || !target?.closest?.(".detail-tabs, .detail-tab-panel") || target.closest("input, select, textarea, dialog")) { detailPageTouchSwipe = null; return; }
     const row = detailSwipeScroller(target);
     detailPageTouchSwipe = { id: touch.identifier, x: touch.clientX, y: touch.clientY, xEnd: touch.clientX, yEnd: touch.clientY, row, rowLeft: row?.scrollLeft || 0 };
   }, { capture: true, passive: true });
@@ -5972,6 +6186,7 @@
   });
   async function refreshCurrentPage() {
     if (page === "details") { await loadDetails({ force: true }); return; }
+    if (page === "steam") { await loadSteamPage(true); return; }
     if (page === "discover") {
       if (prefs.metadataMode === "offline" || !navigator.onLine) { render(); return; }
       if (discoverQuery.trim()) { await discover({ forceRefresh: true }); return; }
@@ -5979,6 +6194,8 @@
       await loadDiscoverSuggestions(true);
       return;
     }
+    // Statistics → Detailed: pulling down refreshes the Steam price of every saved game.
+    if (page === "statistics" && statsView === "detailed") { await syncAllPrices(); return; }
     if (page === "settings" && ["metadata-sources", "source-options", "custom-source"].includes(settingsGroup)) refreshSourceRegistry();
     if (page === "dashboard" || page === "games") syncUnsyncedGames();
     render();
@@ -6165,13 +6382,15 @@
     const hours = Number(facts[targetKey]) || 0;
     if (!hours) return false;
     const goal = Number(item.goal) || 0;
-    if (goal && !(item.goalAutoValue && goal === Number(item.goalAutoValue))) return false;
+    // A goal the user set stays; but a game Quick setup just marked Completed still waits for its Main story + extras hours.
+    const waitingForQuickSetup = useExtrasDefault && item.quickSetupPending;
+    if (goal && !(item.goalAutoValue && goal === Number(item.goalAutoValue)) && !waitingForQuickSetup) return false;
     const changed = goal !== hours || (item.quickSetupCompleted && Number(item.progress) < hours);
     item.goal = hours; item.goalAutoValue = hours;
     if (useExtrasDefault) {
       item.completionTargetHours = hours;
       item.progress = Math.max(Number(item.progress) || 0, hours);
-      delete item.quickSetupCompleted;
+      delete item.quickSetupCompleted; delete item.quickSetupPending;
     }
     return changed;
   }
@@ -6246,6 +6465,7 @@
     }
     const countNode = bar.querySelector("[data-select-count]"); countNode.textContent = `${selectedIds.size} ✓`; countNode.setAttribute("aria-label", `${selectedIds.size} selected`);
     bar.querySelectorAll('[data-select-act="status"],[data-select-act="favorite"],[data-select-act="delete"]').forEach(button => { button.disabled = selectedIds.size === 0; });
+    { const favButton = bar.querySelector('[data-select-act="favorite"]'); if (favButton) { const chosen = selectedItems(); const allFavorite = chosen.length > 0 && chosen.every(item => item.favorite); favButton.classList.toggle("is-all-favorite", allFavorite); favButton.setAttribute("aria-pressed", String(allFavorite)); const label = allFavorite ? "Remove from favorites" : "Add to favorites"; favButton.setAttribute("aria-label", label); favButton.title = label; } }
   }
   const selectedItems = () => items.filter(item => selectedIds.has(String(item.id)));
   async function onSelectBarClick(event) {
@@ -6269,10 +6489,12 @@
       if (!(await appConfirm(`Remove ${list.length} ${list.length === 1 ? "game" : "games"} from your collection?`, { title: "Remove games", confirmLabel: "Remove", danger: true }))) return;
       exitSelectMode(); removeItemsWithUndo(list);
     } else if (act === "status") {
+      const bulkStatusIcons = { Playing: "gamepad-2", Upcoming: "calendar-clock", Backlog: "bookmark", "On Hold": "circle-pause", Dropped: "circle-x", Completed: "circle-check" };
       const statuses = [...new Set(category("game")?.statuses || ["Backlog", "Playing", "On Hold", "Dropped", "Completed", "Upcoming"])];
       let dialog = $("#bulk-status-dialog");
       if (!dialog) { dialog = document.createElement("dialog"); dialog.id = "bulk-status-dialog"; dialog.className = "ios-action-sheet"; document.body.appendChild(dialog); }
-      dialog.innerHTML = `<div class="ios-action-group"><p>Set ${list.length} ${list.length === 1 ? "game" : "games"} to…</p>${statuses.map(status => `<button type="button" data-bulk-status="${esc(status)}">${esc(status)}</button>`).join("")}</div><div class="ios-action-group"><button type="button" data-bulk-status="">Cancel</button></div>`;
+      dialog.innerHTML = `<div class="ios-action-group"><p>Set ${list.length} ${list.length === 1 ? "game" : "games"} to…</p>${statuses.map(status => `<button type="button" data-bulk-status="${esc(status)}"><i data-lucide="${bulkStatusIcons[status] || "circle-dot"}" aria-hidden="true"></i><span>${esc(status)}</span></button>`).join("")}</div><div class="ios-action-group"><button type="button" data-bulk-status=""><i data-lucide="x" aria-hidden="true"></i><span>Cancel</span></button></div>`;
+      window.lucide?.createIcons?.({ root: dialog, attrs: { "aria-hidden": "true" } });
       dialog.onclick = event2 => {
         if (event2.target === dialog) { closePopup(dialog); return; }
         const choice = event2.target.closest("[data-bulk-status]"); if (!choice) return;
@@ -6542,7 +6764,7 @@
     const hide = () => { if (ptr) { ptr.classList.remove("show"); ptr.dataset.state = ""; ptr.style.setProperty("--pull", "0px"); } };
     const allowed = target => {
       const settingsSourcePage = page === "settings" && ["metadata-sources", "source-options", "custom-source"].includes(settingsGroup);
-      const refreshable = ["games", "library", "statistics", "discover", "details"].includes(page) || settingsSourcePage;
+      const refreshable = ["games", "library", "statistics", "discover", "details", "steam"].includes(page) || settingsSourcePage;
       return refreshable && !busy && window.scrollY <= 0 && !target.closest?.("input, textarea, select, button, a, label, dialog, [draggable=true], [role=button], [data-detail-image-src], .detail-carousel, .detail-gallery, .discover-rail, .ep-ratings-scroll, .season-pills, .detail-tabs");
     };
     const handleTouchMove = event => move(event.touches[0].clientY, event);
@@ -6654,6 +6876,7 @@
   window.Capacitor?.Plugins?.App?.addListener?.("backButton", () => {
     const openDialog = document.querySelector("dialog[open]");
     if (openDialog) { closePopup(openDialog); return; }
+    if (selectMode) { exitSelectMode(); return; }
     const backRoute = currentPageBackRoute();
     if (backRoute) { navigateBackTo(backRoute); return; }
     if (window.history.length > 1 && inAppNav) { window.history.back(); return; }
