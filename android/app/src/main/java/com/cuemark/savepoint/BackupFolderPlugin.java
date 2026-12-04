@@ -60,7 +60,7 @@ public class BackupFolderPlugin extends Plugin {
     private static final String PACK_BRIDGE_NAME = "SavePointArtPackDirect";
     private static final int PACK_MAX_FRAME_BYTES = 4 * 1024 * 1024;
     private static final int PACK_MAX_MIGRATION_IMAGE_BYTES = 16 * 1024 * 1024;
-    private static final int PACK_MAX_MIGRATION_BATCH_BYTES = 4 * 1024 * 1024;
+    private static final int PACK_MAX_MIGRATION_BATCH_BYTES = 8 * 1024 * 1024;
     private static final Set<WebView> PACK_WEBVIEWS = Collections.newSetFromMap(new WeakHashMap<>());
     private static final Handler PACK_MAIN = new Handler(Looper.getMainLooper());
     private static final int MAX_REMOTE_IMAGE_BYTES = 25 * 1024 * 1024;
@@ -616,7 +616,13 @@ public class BackupFolderPlugin extends Plugin {
     }
 
     private JSObject appendPackBatch(Uri tree, JSArray path, JSArray additions) throws Exception {
-                if (additions.length() == 0) return new JSObject().put("success", true).put("appended", 0);
+        return (JSObject) appendPackBatchScanned(tree, path, additions)[0];
+    }
+
+    // Same as appendPackBatch, and also hands back the scan of the verified pack so a migration does not read the whole pack again.
+    private Object[] appendPackBatchScanned(Uri tree, JSArray path, JSArray additions) throws Exception {
+                if (additions.length() == 0) return new Object[] { new JSObject().put("success", true).put("appended", 0), null };
+                java.util.HashMap<String, Long> crcByKey = new java.util.HashMap<>();
                 Uri directory = getOrCreateDir(tree, jsArrayToStringArray(path));
                 Uri packUri = getOrCreateFile(tree, directory, "art.pack", "application/octet-stream");
                 byte[] current = readOptionalDocument(packUri);
@@ -640,7 +646,7 @@ public class BackupFolderPlugin extends Plugin {
                     long recordCrc = Integer.toUnsignedLong(ByteBuffer.wrap(record, record.length - 4, 4).order(ByteOrder.LITTLE_ENDIAN).getInt());
                     JSONObject previous = scan.entries.optJSONObject(key);
                     if (previous != null && previous.optString("sig").equals(sig) && previous.optLong("crc32", -1) == recordCrc) continue;
-                    records.add(record); rows.add(entry); appendBytes += record.length;
+                    records.add(record); rows.add(entry); appendBytes += record.length; crcByKey.put(key, recordCrc);
                 }
                 long oldLength = scan.validBytes;
                 if (!records.isEmpty()) {
@@ -657,8 +663,7 @@ public class BackupFolderPlugin extends Plugin {
                 for (JSONObject entry : expectedByKey.values()) {
                     String key = entry.getString("key");
                     JSONObject actual = writtenScan.entries.optJSONObject(key);
-                    byte[] expectedRecord = encodePackRecord(key, entry.getString("sig"), entry.optString("mime", "application/octet-stream"), entry.optString("kind", "other"), entry, Base64.decode(entry.getString("base64Content"), Base64.DEFAULT));
-                    long expectedCrc = Integer.toUnsignedLong(ByteBuffer.wrap(expectedRecord, expectedRecord.length - 4, 4).order(ByteOrder.LITTLE_ENDIAN).getInt());
+                    long expectedCrc = crcByKey.getOrDefault(key, -2L);
                     if (actual == null || !actual.optString("sig").equals(entry.getString("sig")) || actual.optLong("crc32", -1) != expectedCrc) {
                         throw new IOException("Appended pack record failed signature/checksum verification: " + key);
                     }
@@ -676,12 +681,12 @@ public class BackupFolderPlugin extends Plugin {
                 byte[] savedIndex = readOptionalDocument(indexUri);
                 if (!validPackIndex(savedIndex, writtenScan.entries)) throw new IOException("Published art.index verification failed");
                 if (compaction.previousUri != null) {
-                    try { DocumentsContract.deleteDocument(getContext().getContentResolver(), compaction.previousUri); } catch (Exception ignored) {}
+                    try { deleteDocumentClearing(compaction.previousUri); } catch (Exception ignored) {}
                 }
                 JSObject result = new JSObject();
                 result.put("success", true); result.put("appended", records.size());
                 result.put("packBytes", writtenPack.length); result.put("indexEntries", writtenScan.entries.length());
-                result.put("appendBytes", appendBytes); return result;
+                result.put("appendBytes", appendBytes); return new Object[] { result, writtenScan };
     }
 
     private static final class PackCompaction {
@@ -728,7 +733,7 @@ public class BackupFolderPlugin extends Plugin {
         PackScan checked = scanPack(checkedBytes, false);
         if (checked.entries.length() != scan.entries.length()) throw new IOException("Compacted SPK1 verification failed");
         Uri stalePrevious = findChildDocument(tree, directory, "art.pack.previous");
-        if (stalePrevious != null) DocumentsContract.deleteDocument(getContext().getContentResolver(), stalePrevious);
+        if (stalePrevious != null) deleteDocumentClearing(stalePrevious);
         Uri previous = DocumentsContract.renameDocument(getContext().getContentResolver(), packUri, "art.pack.previous");
         if (previous == null) throw new IOException("Could not preserve the old artwork pack during compaction");
         Uri published;
@@ -801,6 +806,7 @@ public class BackupFolderPlugin extends Plugin {
                 if (refs == null || refs.length() == 0) { call.resolve(new JSObject().put("success", true).put("migrated", 0)); return; }
                 PackScan existing = packUri == null ? new PackScan(new JSONObject(), 0) : scanPack(readOptionalDocument(packUri), true);
                 int migrated = 0;
+                java.util.Map<String, String> childIds = listChildIds(tree, directory);
                 JSArray verifiedRecords = new JSArray();
                 JSONArray additions = new JSONArray(); long batchBytes = 0;
                 for (int index = 0; index < refs.length(); index++) {
@@ -812,8 +818,9 @@ public class BackupFolderPlugin extends Plugin {
                     String sig = ref.optString("signature", fileName);
                     JSONObject current = existing.entries.optJSONObject(key);
                     if (current != null && current.optString("sig").equals(sig)) continue;
-                    Uri image = findChildDocument(tree, directory, fileName);
-                    if (image == null) continue;
+                    String imageId = childIds.get(fileName);
+                    if (imageId == null) continue;
+                    Uri image = DocumentsContract.buildDocumentUriUsingTree(tree, imageId);
                     byte[] bytes = readOptionalDocumentBounded(image, PACK_MAX_MIGRATION_IMAGE_BYTES);
                     if (bytes.length == 0) continue;
                     if (additions.length() > 0 && batchBytes + bytes.length > PACK_MAX_MIGRATION_BATCH_BYTES) {
@@ -839,14 +846,13 @@ public class BackupFolderPlugin extends Plugin {
     private PackScan appendAndVerifyMigrationBatch(Uri tree, JSArray path, Uri directory, JSONArray additions, JSArray verifiedRecords) throws Exception {
         JSArray batch = new JSArray();
         for (int index = 0; index < additions.length(); index++) batch.put(additions.getJSONObject(index));
-        appendPackBatch(tree, path, batch);
-        PackScan verified = scanPack(readOptionalDocument(findChildDocument(tree, directory, "art.pack")), false);
-        JSONObject savedIndex = parsePackIndex(readOptionalDocument(findChildDocument(tree, directory, "art.index")));
+        // appendPackBatchScanned has already read the pack back, checked every appended record's checksum and published and validated
+        // art.index against that scan; reuse its scan instead of reading the whole pack and the index again for each batch.
+        PackScan verified = (PackScan) appendPackBatchScanned(tree, path, batch)[1];
+        if (verified == null) throw new IOException("Migrated pack could not be verified");
         for (int index = 0; index < additions.length(); index++) {
             JSONObject expected = additions.getJSONObject(index), actual = verified.entries.optJSONObject(expected.getString("key"));
-            JSONObject indexed = savedIndex.optJSONObject(expected.getString("key"));
-            if (actual == null || indexed == null || !actual.optString("sig").equals(expected.getString("sig"))
-                    || indexed.optLong("offset", -1) != actual.optLong("offset", -2)) throw new IOException("Migrated pack record failed verification: " + expected.getString("key"));
+            if (actual == null || !actual.optString("sig").equals(expected.getString("sig"))) throw new IOException("Migrated pack record failed verification: " + expected.getString("key"));
             verifiedRecords.put(new JSObject().put("key", expected.getString("key")).put("sig", expected.getString("sig")));
         }
         return verified;
@@ -1081,7 +1087,7 @@ public class BackupFolderPlugin extends Plugin {
                 Uri treeUri = Uri.parse(treeUriStr);
                 Uri directory = getOrCreateDir(treeUri, jsArrayToStringArray(dirPath));
                 Uri target = findChildDocument(treeUri, directory, fileName);
-                boolean deleted = target != null && DocumentsContract.deleteDocument(getContext().getContentResolver(), target);
+                boolean deleted = target != null && deleteDocumentClearing(target);
                 call.resolve(new JSObject().put("success", deleted));
             } catch (Exception e) { call.reject("Failed to delete saved artwork: " + e.getMessage(), e); }
         });
@@ -1096,7 +1102,7 @@ public class BackupFolderPlugin extends Plugin {
 
         try {
             Uri uri = Uri.parse(uriStr);
-            boolean deleted = DocumentsContract.deleteDocument(getContext().getContentResolver(), uri);
+            boolean deleted = deleteDocumentClearing(uri);
             JSObject result = new JSObject();
             result.put("success", deleted);
             call.resolve(result);
@@ -1175,6 +1181,18 @@ public class BackupFolderPlugin extends Plugin {
         call.resolve(result);
     }
 
+    // One listing of a folder as name -> document id, so a loop over many files does not list the folder once per file.
+    private java.util.Map<String, String> listChildIds(Uri treeUri, Uri parentDocUri) {
+        java.util.HashMap<String, String> map = new java.util.HashMap<>();
+        Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, DocumentsContract.getDocumentId(parentDocUri));
+        Cursor cursor = getContext().getContentResolver().query(childrenUri, new String[] { DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME }, null, null, null);
+        if (cursor != null) {
+            while (cursor.moveToNext()) map.put(cursor.getString(1), cursor.getString(0));
+            cursor.close();
+        }
+        return map;
+    }
+
     private Uri findChildDocument(Uri treeUri, Uri parentDocUri, String childName) throws Exception {
         Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
             treeUri,
@@ -1210,30 +1228,45 @@ public class BackupFolderPlugin extends Plugin {
     // Resolves dirPath (e.g. ["savepoint-db", "series", "cobra_kai"]) under the tree root,
     // creating any missing folder along the way. Each segment requires its own SAF
     // round-trip since there is no path-based lookup or recursive mkdir in DocumentsContract.
-    private Uri getOrCreateDir(Uri treeUri, String[] pathSegments) throws Exception {
-        Uri currentDir = DocumentsContract.buildDocumentUriUsingTree(
-            treeUri,
-            DocumentsContract.getTreeDocumentId(treeUri)
-        );
+    // Folder URIs already resolved, keyed by tree + path prefix. Resolving a path lists every parent folder (the games folder holds
+    // about a thousand entries), and this used to repeat for each file touched, which made artwork work take minutes per title on slow
+    // storage. Entries expire quickly and are all dropped whenever a document is deleted.
+    private static final long DIR_CACHE_TTL_MS = 120000L;
+    private final java.util.Map<String, Object[]> dirCache = new java.util.concurrent.ConcurrentHashMap<>();
 
-        for (String segment : pathSegments) {
+    private boolean deleteDocumentClearing(Uri uri) throws java.io.FileNotFoundException {
+        dirCache.clear();
+        return DocumentsContract.deleteDocument(getContext().getContentResolver(), uri);
+    }
+
+    private Uri getOrCreateDir(Uri treeUri, String[] pathSegments) throws Exception {
+        String base = treeUri.toString() + "\u0000";
+        long now = System.currentTimeMillis();
+        Uri currentDir = DocumentsContract.buildDocumentUriUsingTree(treeUri, DocumentsContract.getTreeDocumentId(treeUri));
+        int start = 0;
+        for (int length = pathSegments.length; length > 0; length--) {
+            Object[] hit = dirCache.get(base + String.join("\u0001", java.util.Arrays.copyOfRange(pathSegments, 0, length)));
+            if (hit != null && now - (Long) hit[1] < DIR_CACHE_TTL_MS) { currentDir = (Uri) hit[0]; start = length; break; }
+        }
+        for (int index = start; index < pathSegments.length; index++) {
+            String segment = pathSegments[index];
             Uri existing = findChildDocument(treeUri, currentDir, segment);
             if (existing != null) {
                 currentDir = existing;
-                continue;
+            } else {
+                Uri created = DocumentsContract.createDocument(
+                    getContext().getContentResolver(),
+                    currentDir,
+                    DocumentsContract.Document.MIME_TYPE_DIR,
+                    segment
+                );
+                if (created == null) {
+                    throw new Exception("Failed to create folder: " + segment);
+                }
+                currentDir = created;
             }
-            Uri created = DocumentsContract.createDocument(
-                getContext().getContentResolver(),
-                currentDir,
-                DocumentsContract.Document.MIME_TYPE_DIR,
-                segment
-            );
-            if (created == null) {
-                throw new Exception("Failed to create folder: " + segment);
-            }
-            currentDir = created;
+            dirCache.put(base + String.join("\u0001", java.util.Arrays.copyOfRange(pathSegments, 0, index + 1)), new Object[] { currentDir, System.currentTimeMillis() });
         }
-
         return currentDir;
     }
 
@@ -1256,7 +1289,7 @@ public class BackupFolderPlugin extends Plugin {
     private Uri getOrCreateReplacementFile(Uri treeUri, Uri parentDirUri, String fileName, String mimeType) throws Exception {
         Uri existing = findChildDocument(treeUri, parentDirUri, fileName);
         if (existing != null) {
-            try { DocumentsContract.deleteDocument(getContext().getContentResolver(), existing); }
+            try { deleteDocumentClearing(existing); }
             catch (Exception ignored) { /* Reopen and truncate below if provider cannot delete. */ }
         }
         return getOrCreateFile(treeUri, parentDirUri, fileName, mimeType);
@@ -1371,14 +1404,14 @@ public class BackupFolderPlugin extends Plugin {
                 Uri old = findChildDocument(treeUri, directory, toName);
                 String previousName = toName + ".previous";
                 Uri stalePrevious = findChildDocument(treeUri, directory, previousName);
-                if (stalePrevious != null) DocumentsContract.deleteDocument(getContext().getContentResolver(), stalePrevious);
+                if (stalePrevious != null) deleteDocumentClearing(stalePrevious);
                 if (old != null) {
                     previous = DocumentsContract.renameDocument(getContext().getContentResolver(), old, previousName);
                     if (previous == null) throw new Exception("Could not preserve the previous database");
                 }
                 Uri published = DocumentsContract.renameDocument(getContext().getContentResolver(), source, toName);
                 if (published == null) throw new Exception("Could not publish the completed database");
-                if (previous != null) DocumentsContract.deleteDocument(getContext().getContentResolver(), previous);
+                if (previous != null) deleteDocumentClearing(previous);
                 call.resolve();
             } catch (Exception e) {
                 try {
