@@ -732,11 +732,11 @@ body[data-page="achievements"] .topbar { display:none !important; }
 .achievement-hero-copy h1 { font-size:1.2rem; }
 
 /* Profile menu: "Reorder profile sections" is a normal row like the others */
-html body .profile-options-dialog nav > button[data-profile-reorder-open] { box-sizing:border-box; display:flex; align-items:center; justify-content:flex-start; gap:16px; width:100%; min-height:54px; margin:0; padding:0 20px; appearance:none; -webkit-appearance:none; border:0; border-bottom:1px solid var(--d-line2); border-radius:0; background:transparent; box-shadow:none; color:var(--d-t1); font:600 15px var(--d-font,inherit); text-align:left; cursor:pointer; }
-html body .profile-options-dialog nav > button[data-profile-reorder-open] svg { flex:none; width:20px; height:20px; color:var(--d-t1); }
-html body .profile-options-dialog nav > button[data-profile-reorder-open]:hover, html body .profile-options-dialog nav > button[data-profile-reorder-open]:focus-visible { background:var(--d-elev); outline:none; }
-html body .profile-options-dialog nav > button[data-profile-reorder-open]:hover svg { color:var(--d-gold); }
-html body .profile-options-dialog nav > button[data-profile-reorder-open]:active { transform:none; background:var(--d-elev); }
+html body .profile-options-dialog nav > button[data-profile-reorder-open], html body .profile-options-dialog nav > button[data-profile-refresh-thumbnails] { box-sizing:border-box; display:flex; align-items:center; justify-content:flex-start; gap:16px; width:100%; min-height:54px; margin:0; padding:0 20px; appearance:none; -webkit-appearance:none; border:0; border-bottom:1px solid var(--d-line2); border-radius:0; background:transparent; box-shadow:none; color:var(--d-t1); font:600 15px var(--d-font,inherit); text-align:left; cursor:pointer; }
+html body .profile-options-dialog nav > button[data-profile-reorder-open] svg, html body .profile-options-dialog nav > button[data-profile-refresh-thumbnails] svg { flex:none; width:20px; height:20px; color:var(--d-t1); }
+html body .profile-options-dialog nav > button[data-profile-reorder-open]:hover, html body .profile-options-dialog nav > button[data-profile-reorder-open]:focus-visible, html body .profile-options-dialog nav > button[data-profile-refresh-thumbnails]:hover, html body .profile-options-dialog nav > button[data-profile-refresh-thumbnails]:focus-visible { background:var(--d-elev); outline:none; }
+html body .profile-options-dialog nav > button[data-profile-reorder-open]:hover svg, html body .profile-options-dialog nav > button[data-profile-refresh-thumbnails]:hover svg { color:var(--d-gold); }
+html body .profile-options-dialog nav > button[data-profile-reorder-open]:active, html body .profile-options-dialog nav > button[data-profile-refresh-thumbnails]:active { transform:none; background:var(--d-elev); }
 
 /* Reorder page: one grouped list with dividers, clear Done action */
 html body .profile-reorder-dialog { background:var(--d-bg,var(--d-surface)); }
@@ -963,3 +963,50 @@ body .demo-cinema-page .detail-stores > h3 { margin:0 0 10px; }
 body .demo-cinema-page .detail-store-pill { color:var(--d-gold); }
 html body .demo-title-page .detail-section.detail-stores, html body .demo-cinema-page .detail-section.detail-stores { padding:0 !important; border:0 !important; border-radius:0 !important; background:none !important; box-shadow:none !important; }
 button.detail-carousel-card { font:inherit; color:inherit; text-align:left; cursor:pointer; appearance:none; }
+
+body[data-page="thumbnails"] .sync-refresh-action { grid-column: 3; grid-row: 1; justify-self: end; display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--surface-2); color: var(--accent-text,var(--accent)); }
+body[data-page="thumbnails"] .sync-refresh-action svg { width: 18px; height: 18px; }
+body[data-page="thumbnails"] .sync-refresh-action:disabled { opacity: .5; }
+
+/* Thumbnails page */
+.thumbs-page { gap:14px; color:var(--d-t1); }
+.thumbs-head h2 { margin:0 0 4px; font:800 20px var(--d-font); }
+.thumbs-head p, .thumbs-row small { margin:0; color:var(--d-t2); font-size:13px; }
+.thumbs-head .thumbs-warn { color:var(--d-gold); }
+.thumbs-row { display:grid; gap:6px; padding:14px; border:1px solid var(--d-line2); border-radius:16px; background:var(--d-surface); }
+.thumbs-row-head { display:flex; justify-content:space-between; gap:12px; font-size:14px; }
+.thumbs-bar { height:8px; border-radius:99px; background:var(--d-elev); overflow:hidden; }
+.thumbs-bar span { display:block; height:100%; border-radius:99px; background:var(--d-gold); transition:width .3s ease; }
+.thumbs-actions { display:flex; gap:10px; margin:0 0 14px; }
+.thumbs-action { flex:1; min-height:48px; border:1px solid var(--d-line2); border-radius:14px; background:var(--d-elev); color:var(--d-t1); font:750 14px var(--d-font); }
+.thumbs-action.is-primary { border-color:color-mix(in srgb,var(--d-gold) 45%,var(--d-line2)); background:linear-gradient(135deg,color-mix(in srgb,var(--d-gold) 18%,var(--d-surface)),var(--d-surface)); }
+.thumbs-action:disabled { opacity:.5; }
+.thumbs-page h3 { margin:8px 0 0; font:750 14px var(--d-font); }
+.thumbs-log { margin:0; padding:0; list-style:none; display:grid; gap:4px; font-size:12px; color:var(--d-t2); }
+
+/* Thumbnails + Refresh status top bar: full-bleed sticky bar, the same as Achievements */
+body[data-page="sync"] .sync-page > .analytics-page-heading, body[data-page="thumbnails"] .sync-page > .analytics-page-heading {
+  position: sticky !important; top: 0 !important; z-index: 20 !important;
+  display: flex !important; flex-wrap: nowrap !important; align-items: center !important; justify-content: space-between !important; gap: 10px !important;
+  box-sizing: border-box !important; width: auto !important; max-width: none !important; min-height: 56px !important;
+  margin: 0 calc(var(--gutter, 16px) * -1) 14px !important;
+  padding: calc(8px + env(safe-area-inset-top)) 16px 8px !important;
+  border: 0 !important; border-bottom: 1px solid var(--d-line, var(--line)) !important; border-radius: 0 !important;
+  background: color-mix(in srgb, var(--d-surface, var(--surface)) 94%, transparent) !important;
+  backdrop-filter: blur(18px) !important; -webkit-backdrop-filter: blur(18px) !important; box-shadow: none !important;
+}
+body[data-page="sync"] .sync-page > .analytics-page-heading .detail-back, body[data-page="thumbnails"] .sync-page > .analytics-page-heading .detail-back { flex: none !important; width: auto !important; margin: 0 !important; padding: 6px 8px !important; }
+body[data-page="sync"] .sync-page > .analytics-page-heading > strong, body[data-page="thumbnails"] .sync-page > .analytics-page-heading > strong { display: block !important; flex: 1 1 auto !important; min-width: 0 !important; margin: 0 !important; text-align: center !important; font-size: 1rem !important; font-weight: 600 !important; letter-spacing: -.01em !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body[data-page="sync"] .sync-page > .analytics-page-heading .sync-refresh-action, body[data-page="thumbnails"] .sync-page > .analytics-page-heading .sync-refresh-action { flex: none; margin: 0 4px 0 0 !important; }
+
+body[data-page="sync"] .sync-page, body[data-page="thumbnails"] .sync-page { overflow: visible !important; overflow-x: visible !important; }
+
+.thumbs-page { display: grid; gap: 14px; align-content: start; }
+.thumbs-page > .thumbs-head { margin-bottom: 4px; }
+
+/* Add game: the Playtime and Goal steppers share one row; keep each inside its half. */
+body[data-page="add"] .add-entry-number-grid .add-entry-field { min-width: 0; }
+body[data-page="add"] .add-entry-number-grid .ios-number { display: grid; grid-template-columns: 38px minmax(0, 1fr) 38px; align-items: center; gap: 4px; width: 100%; min-width: 0; box-sizing: border-box; padding: 4px; }
+body[data-page="add"] .add-entry-number-grid .ios-number button { width: 38px; min-width: 0; padding: 0; }
+body[data-page="add"] .add-entry-number-grid .ios-number input { width: 100%; min-width: 0; padding: 0; text-align: center; }
+body[data-page="add"] .add-entry-number-grid .add-entry-field > label { display: block; margin-bottom: 8px; font-size: 11px; letter-spacing: .06em; }
