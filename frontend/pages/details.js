@@ -109,7 +109,7 @@
         : (titleMatches.length === 1 ? titleMatches[0] : null)) : null;
       const source = window.SplitAppMetadata.providers.find(row => row.key === (item.metadataSource || item.source));
       const loaded = detailData || {};
-      const image = safeImage(item.customCover || item.localImageData?.["cachedDetails.portraitImage"] || item.localImageData?.[`imageUrl:${item.image || loaded.portraitImage || loaded.image || ""}`] || loaded.portraitImage || item.cachedDetails?.portraitImage || item.localThumbnailData || item.localImageData?.["image"] || item.localImageData?.["cachedDetails.image"] || loaded.image || item.image);
+      const image = safeImage((item.customCover && (item.localImageData?.[`imageUrl:${item.customCover}`] || item.localPortraitData || item.localThumbnailData || item.customCover)) || item.localImageData?.["cachedDetails.portraitImage"] || item.localImageData?.[`imageUrl:${item.image || loaded.portraitImage || loaded.image || ""}`] || loaded.portraitImage || item.cachedDetails?.portraitImage || item.localThumbnailData || item.localImageData?.["image"] || item.localImageData?.["cachedDetails.image"] || loaded.image || item.image);
       const landscape = safeImage(item.localImageData?.["cachedDetails.landscapeImage"] || item.localImageData?.["cachedDetails.backgroundImage"] || item.localImageData?.[`imageUrl:${item.backdrop || loaded.landscapeImage || loaded.backgroundImage || ""}`] || loaded.landscapeImage || loaded.backgroundImage);
       const summary = loaded.description || item.description || item.summary || "No description is available for this entry yet.";
       const sourceUrl = safeUrl(loaded.url || item.url || item.providerUrl);
