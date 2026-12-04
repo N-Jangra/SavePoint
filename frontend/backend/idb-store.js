@@ -351,7 +351,16 @@
     return ids.length;
   }
 
-  const core = Object.freeze({ open, loadAll, save, saveSome, getThumbs, putThumbs, getDiscoverArt, putDiscoverArt, trimDiscoverArt, listThumbKeys, clearThumbs, getImages, getImagesBySignature, putImages, clearImages, getDetails, getDetailsBatch, putDetailsBatch, removeDetailsBatch });
+  async function getMetaValue(key) {
+    const db = await open(), row = await result(db.transaction("meta", "readonly").objectStore("meta").get(String(key)));
+    return row?.value;
+  }
+  async function setMetaValue(key, value) {
+    const db = await open(), tx = db.transaction("meta", "readwrite");
+    tx.objectStore("meta").put({ key: String(key), value });
+    await done(tx);
+  }
+  const core = Object.freeze({ open, getMetaValue, setMetaValue, loadAll, save, saveSome, getThumbs, putThumbs, getDiscoverArt, putDiscoverArt, trimDiscoverArt, listThumbKeys, clearThumbs, getImages, getImagesBySignature, putImages, clearImages, getDetails, getDetailsBatch, putDetailsBatch, removeDetailsBatch });
   root.SplitAppIDBCore = core;
   if (typeof window === "undefined") return; // inside the data worker: expose the core only
 
@@ -412,6 +421,8 @@
     getImagesBySignature: signatures => call("getImagesBySignature", signatures),
     putImages: entries => call("putImages", entries),
     clearImages: () => call("clearImages"),
+    getMetaValue: key => call("getMetaValue", key),
+    setMetaValue: (key, value) => call("setMetaValue", key, value),
     getDetails: id => call("getDetails", id),
     getDetailsBatch: ids => call("getDetailsBatch", ids),
     putDetailsBatch: entries => call("putDetailsBatch", entries),

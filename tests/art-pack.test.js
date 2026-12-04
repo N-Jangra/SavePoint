@@ -49,7 +49,7 @@ test("native migration reports verified records and cache markers use pack bytes
   assert.match(native, /JSONObject current = existing\.entries\.optJSONObject\(key\);\s*if \(current != null && current\.optString\("sig"\)\.equals\(sig\)\) continue;/);
   assert.match(native, /readOptionalDocumentBounded\(image, PACK_MAX_MIGRATION_IMAGE_BYTES\)/);
   assert.match(native, /PACK_MAX_MIGRATION_IMAGE_BYTES = 16 \* 1024 \* 1024/);
-  assert.match(native, /PACK_MAX_MIGRATION_BATCH_BYTES = 4 \* 1024 \* 1024/);
+  assert.match(native, /PACK_MAX_MIGRATION_BATCH_BYTES = 8 \* 1024 \* 1024/);
   assert.match(native, /batchBytes \+ bytes\.length > PACK_MAX_MIGRATION_BATCH_BYTES/);
   assert.match(native, /appendAndVerifyMigrationBatch\(tree, path, directory, additions, verifiedRecords\)/);
   assert.match(native, /Migrated pack record failed verification: " \+ expected\.getString\("key"\)\)/);

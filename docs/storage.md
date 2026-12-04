@@ -131,3 +131,10 @@ Settings → Storage → Artwork packs → "Build artwork packs" builds `art.pac
 Settings → Storage lists Storage health after Storage breakdown and has an Image cache note: with a storage folder selected a verified copy is also saved there, so automatic cleanup may free the cached copy and reload it from the folder; without a folder the cache is the only offline copy, kept by automatic cleanup but removed by "Clear image cache".
 
 Steam prices are stored in two places. The game itself keeps `facts.price`, `facts.priceValue` and `facts.priceCurrency` (and the details copy of the price) after a refresh, so Statistics and the details page work offline. A small 12-hour lookup cache of Steam's per-currency prices for games opened from sources lives in localStorage under `<app key>_steam_prices`.
+
+## Thumbnails refresh and artwork names (0.2.5)
+
+- Profile ⋯ → Refresh thumbnails opens a page that runs posters, linked sources, media, achievements, folder save and art packs. It opens idle; Start, Pause, Resume and Stop control it.
+- Linked-source details (RAWG screenshots and achievements, HowLongToBeat, Steam, FreeToGame) are fetched once per game and kept; media and achievement icons are cached on the device, then written to the game's folder as one art pack plus a poster file.
+- Picture files are named `.image-<hash of source URL>`; old `.image-N` files stay and keep working. Art packs are written by one queue.
+- Discover shelves and Steam lists are cached for 24 hours (database meta values).

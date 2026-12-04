@@ -677,7 +677,8 @@ test("My games exposes mass selection and marks cards for grid, list, and virtua
   context.config = { categories: [{ key: "game", label: "Games" }, { key: "book", label: "Books" }] };
   context.selectMode = false;
   const grid = library(context);
-  assert.match(grid, /data-library-select-toggle aria-label="Select games"/);
+  // The selection toggle lives in the top bar (index.html), not inside the page markup.
+  assert.match(read("index.html"), /id="select-toggle" aria-label="Select games"/);
   assert.match(grid, /class="item-card library-select-card" data-item="1"/);
   const list = library({ ...context, libraryState: { ...context.libraryState, view: "list" } });
   assert.match(list, /class="item-card library-select-card" data-item="1"><button[^>]*class="library-row"/);

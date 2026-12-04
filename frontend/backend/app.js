@@ -94,7 +94,7 @@
   function setArtworkFormat(value) { artworkFormat = ["images", "packs", "both"].includes(value) ? value : "both"; }
   function setArtworkMaxEdge(value) { const edge = Number(value); artworkMaxEdge = [500, 800, 1000, 1280].includes(edge) ? edge : 500; }
   // Posters and list art stay at the standard size; backdrops, screenshots and gallery pictures follow the chosen size.
-  const artworkEdgeFor = candidate => candidate?.paths?.some(path => path.length === 1 && path[0] === "image") ? 500 : artworkMaxEdge;
+  const artworkEdgeFor = candidate => candidate?.paths?.some(path => path.length === 1 && path[0] === "image") ? 342 : artworkMaxEdge;
   function collectImageCandidates(item) {
     if (imageStorage === "online") return [];
     const candidates = collectAllImageCandidates(item);
@@ -344,6 +344,19 @@
     return libraryImageWarmup;
   }
 
+  // One game's saved pictures go into its folder as one art pack (plus the poster file), read only from the device cache, with no network.
+  async function saveItemArtworkToFolder(item) {
+    const uri = activeFolderUri || await getFolderUri({ prompt: false }).catch(() => "");
+    if (!uri || !item?.id || imageStorage === "online") return { files: 0 };
+    const task = folderWriteQueue.catch(() => {}).then(async () => {
+      await syncFolderTree({ items: [item], history: [], preferences: {} }, uri, { localOnlyArtwork: true, preserveUnlisted: true, packArtwork: true });
+      invalidateGamesIndex();
+      return { files: (item.localImageFiles || []).length };
+    });
+    folderWriteQueue = task.catch(() => {});
+    return task;
+  }
+
   async function syncCachedArtworkToFolder(items) {
     if (!Array.isArray(items) || imageStorage === "online") return 0;
     const uri = activeFolderUri || await getFolderUri({ prompt: false }).catch(() => "");
@@ -385,6 +398,13 @@
     for (let index = 0; index < value.length; index++) hash = Math.imul(hash ^ value.charCodeAt(index), 0x01000193);
     return `${value.length}:${(hash >>> 0).toString(16)}`;
   }
+  // One pack writer: every pack append / migrate runs through this queue, one at a time, so sync, open and the Artwork page never interleave writes.
+  let packWriterTail = Promise.resolve();
+  function packWriter(task) {
+    const run = packWriterTail.then(task, task);
+    packWriterTail = run.catch(() => {});
+    return run;
+  }
   function artworkExtension(mimeType) {
     const mime = String(mimeType || "").split(";")[0].trim().toLowerCase();
     return ({ "image/webp": "webp", "image/jpeg": "jpg", "image/png": "png", "image/avif": "avif", "image/gif": "gif" })[mime] || "bin";
@@ -394,12 +414,20 @@
     return ({ webp: "image/webp", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", avif: "image/avif", gif: "image/gif" })[extension] || "image/webp";
   }
   function artworkHasFormatExtension(fileName) { return /\.(?:webp|jpe?g|png|avif|gif)$/i.test(String(fileName || "")); }
-  function isArtworkFileName(name) { return name === "art.pack" || /^\.(?:thumbnail|image-\d+)(?:\.[a-z0-9]+)?$/i.test(String(name || "")); }
+  // File names come from the picture's source URL, not its list position, so a refreshed list never shifts them.
+  function artworkStem(candidate) {
+    if (candidate.paths.some(path => path.length === 1 && path[0] === "image")) return ".thumbnail";
+    let hash = 0x811c9dc5;
+    const text = String(candidate.source || "");
+    for (let index = 0; index < text.length; index++) { hash ^= text.charCodeAt(index); hash = Math.imul(hash, 0x01000193) >>> 0; }
+    return `.image-${hash.toString(16).padStart(8, "0")}`;
+  }
+  function isArtworkFileName(name) { return name === "art.pack" || /^\.(?:thumbnail|image-[0-9a-f]+)(?:\.[a-z0-9]+)?$/i.test(String(name || "")); }
   function isThumbnailFileName(name) { return /^\.thumbnail(?:\.[a-z0-9]+)?$/i.test(String(name || "")); }
   function relinkExistingArtwork(candidates, files) {
     const available = (Array.isArray(files) ? files : []).filter(file => file?.uri && isArtworkFileName(file.name));
     return (Array.isArray(candidates) ? candidates : []).flatMap((candidate, index) => {
-      const stem = candidate.paths.some(path => path.length === 1 && path[0] === "image") ? ".thumbnail" : `.image-${index}`;
+      const stem = artworkStem(candidate);
       const matches = available.filter(file => file.name === stem || file.name.startsWith(`${stem}.`));
       matches.sort((left, right) => Number(right.name !== stem) - Number(left.name !== stem) || left.name.localeCompare(right.name));
       const saved = matches[0];
@@ -520,7 +548,7 @@
   function invalidateGamesIndex() { gamesIndexCache = null; }
   async function findGameFolder(plugin, uri, item) {
     let folder = (await getGamesIndex(plugin, uri)).get(itemDirectoryName(item));
-    if (!folder && gamesIndexCache && Date.now() - gamesIndexCache.at > 2000) { invalidateGamesIndex(); folder = (await getGamesIndex(plugin, uri)).get(itemDirectoryName(item)); }
+    if (!folder && gamesIndexCache && Date.now() - gamesIndexCache.at > 60000) { invalidateGamesIndex(); folder = (await getGamesIndex(plugin, uri)).get(itemDirectoryName(item)); }
     return folder;
   }
   function getGamesIndex(plugin, uri) {
@@ -729,7 +757,7 @@
         const cacheEntry = candidate && packEntries.find(entry => entry.source === candidate.source);
         return cacheEntry ? { fileName: imageRef.fileName, packKey: cacheEntry.packKey, signature: cacheEntry.signature, mimeType: imageRef.mimeType, kind: cacheEntry.kind } : imageRef;
       });
-      try { packMigration = await plugin.packMigrate({ uri, dirPath: itemFolderPath(item), refs: migrationRefs }); }
+      try { packMigration = await packWriter(() => plugin.packMigrate({ uri, dirPath: itemFolderPath(item), refs: migrationRefs })); }
       catch (error) { console.warn(`Could not migrate legacy game artwork pack for ${item.title || item.id}`, error); }
     }
     const verifiedMigrationEntries = window.SplitAppArtPack?.verifiedMigrationEntries(packEntries, packMigration) || [];
@@ -783,7 +811,7 @@
       });
       if (migrationRefs.length) {
         try {
-          const migration = await plugin.packMigrate({ uri, dirPath: itemFolderPath(item), refs: migrationRefs });
+          const migration = await packWriter(() => plugin.packMigrate({ uri, dirPath: itemFolderPath(item), refs: migrationRefs }));
           const migratedEntries = (window.SplitAppArtPack?.verifiedMigrationEntries(packEntries, migration) || []).filter(entry => unresolvedPackKeys.has(entry.packKey));
           if (migratedEntries.length) {
             const request = { uri, dirPath: itemFolderPath(item), keys: migratedEntries.map(entry => entry.packKey) };
@@ -899,7 +927,7 @@
     } finally { if (requestTimer) clearTimeout(requestTimer); }
   }
 
-  async function syncFolderTree(payload, uri, { forceScan = false, onProgress, localOnlyArtwork = false, preserveUnlisted = false } = {}) {
+  async function syncFolderTree(payload, uri, { forceScan = false, onProgress, localOnlyArtwork = false, preserveUnlisted = false, packArtwork = false } = {}) {
     const plugin = window.Capacitor?.Plugins?.BackupFolder;
     if (!uri || !plugin?.writeNestedFile || !plugin?.writeNestedBinaryFile) return;
     const treePath = [folderTreeName];
@@ -1002,9 +1030,9 @@
             const image = await cachedImageForFolder(item, candidate)
               || (localOnlyArtwork && !/^data:image\//i.test(candidate.source) ? null : await makeThumbnail(candidate.source, artworkEdgeFor(candidate)));
             if (!image?.base64Content) { imageWritten = false; continue; }
-            const stem = candidate.paths.some(path => path.length === 1 && path[0] === "image") ? ".thumbnail" : `.image-${candidateIndex}`;
+            const stem = artworkStem(candidate);
             const fileName = `${stem}.${artworkExtension(image.mimeType)}`;
-            if (artworkFormat !== "packs" || stem === ".thumbnail") await plugin.writeNestedBinaryFile({ uri, dirPath, fileName, mimeType: image.mimeType || "image/webp", base64Content: image.base64Content });
+            if ((artworkFormat !== "packs" && !packArtwork) || stem === ".thumbnail") await plugin.writeNestedBinaryFile({ uri, dirPath, fileName, mimeType: image.mimeType || "image/webp", base64Content: image.base64Content });
             packPayloadByCandidate.set(candidate, image.base64Content);
             const ref = { paths: candidate.paths, fileName, mimeType: image.mimeType || artworkMimeType(fileName) };
             localImageFiles.push(ref); usedFileNames.add(fileName);
@@ -1015,10 +1043,10 @@
             const image = await cachedImageForFolder(item, candidate)
               || (localOnlyArtwork && !/^data:image\//i.test(candidate.source) ? null : await makeThumbnail(candidate.source, artworkEdgeFor(candidate)));
             if (image?.base64Content) {
-              const stem = candidate.paths.some(path => path.length === 1 && path[0] === "image") ? ".thumbnail" : `.image-${candidateIndex}`;
+              const stem = artworkStem(candidate);
               const fileName = `${stem}.${artworkExtension(image.mimeType)}`;
               usedFileNames.add(fileName);
-              if (artworkFormat !== "packs" || stem === ".thumbnail") await plugin.writeNestedBinaryFile({ uri, dirPath, fileName, mimeType: image.mimeType || "image/webp", base64Content: image.base64Content });
+              if ((artworkFormat !== "packs" && !packArtwork) || stem === ".thumbnail") await plugin.writeNestedBinaryFile({ uri, dirPath, fileName, mimeType: image.mimeType || "image/webp", base64Content: image.base64Content });
               packPayloadByCandidate.set(candidate, image.base64Content);
               localImageFiles.push({ paths: candidate.paths, fileName, mimeType: image.mimeType });
               const blob = thumbnailBlob(image);
@@ -1041,7 +1069,7 @@
           const entry = candidate && artworkCacheEntries(item).find(row => row.source === candidate.source);
           return entry ? { ...ref, packKey: entry.packKey, signature: entry.signature, kind: entry.kind } : ref;
         });
-        if (imageWritten && !localOnlyArtwork && plugin.packAppend && artworkFormat !== "images") {
+        if (imageWritten && (!localOnlyArtwork || packArtwork) && plugin.packAppend && artworkFormat !== "images") {
           try {
             const entriesByKey = new Map();
             for (const ref of item.localImageFiles) {
@@ -1053,7 +1081,7 @@
             }
             const entries = [...entriesByKey.values()];
             if (entries.length) {
-              await plugin.packAppend({ uri, dirPath, entries });
+              await packWriter(() => plugin.packAppend({ uri, dirPath, entries }));
               const persisted = entries.map(entry => {
                 const cacheEntry = artworkCacheEntries(item).find(row => row.packKey === entry.key);
                 const binary = atob(entry.base64Content), bytes = new Uint8Array(binary.length);
@@ -1154,10 +1182,14 @@
     const uri = plugin?.packMigrate && plugin?.listFiles && artworkFormat !== "images" ? await getFolderUri({ prompt: false }) : "";
     if (!uri) { summary.unavailable = true; return summary; }
     const list = Array.isArray(items) ? items : [];
+    // Listing the folder of a large library is slow the first time; say so (and do it once, up front) instead of sitting on 0%.
+    if (onProgress) onProgress({ ...summary, total: list.length, current: "", indexing: true });
+    try { await getGamesIndex(plugin, uri); } catch (_) {}
     for (let position = 0; position < list.length; position++) {
       if (shouldStop?.()) break;
       if (beforeEach) { await beforeEach(); if (shouldStop?.()) break; }
       await new Promise(resolve => setTimeout(resolve, 0));
+      if (onProgress) onProgress({ ...summary, total: list.length, current: list[position]?.title || "", working: true });
       summary.checked += 1;
       let item = list[position];
       try {
@@ -1180,13 +1212,13 @@
           return entry && files.some(file => file.name === imageRef.fileName && file.uri) ? [{ fileName: imageRef.fileName, packKey: entry.packKey, signature: entry.signature, mimeType: imageRef.mimeType, kind: entry.kind }] : [];
         });
         if (!refs.length) { summary.noArtwork += 1; continue; }
-        const migration = await plugin.packMigrate({ uri, dirPath: itemFolderPath(item), refs });
+        const migration = await packWriter(() => plugin.packMigrate({ uri, dirPath: itemFolderPath(item), refs }));
         const verified = window.SplitAppArtPack?.verifiedMigrationEntries(packEntries, migration) || [];
         if (verified.length) { summary.migrated += 1; summary.verifiedEntries += verified.length; }
         else if (hadPack && migration?.success === true) summary.alreadyPacked += 1;
         else summary.failed += 1;
       } catch (error) { summary.failed += 1; console.warn(`Could not build the artwork pack for ${item?.title || item?.id}`, error); }
-      if (onProgress && (position % 10 === 9 || position === list.length - 1)) onProgress({ ...summary, total: list.length });
+      if (onProgress) onProgress({ ...summary, total: list.length, current: item?.title || "" });
     }
     return summary;
   }
@@ -1209,7 +1241,7 @@
         const title = titles[next++];
         let files = [];
         try { files = await list(title.uri); } catch (_) { continue; }
-        const pack = files.find(file => file.name === "art.pack"), legacy = files.filter(file => /^\.image-\d+\./.test(file.name)), thumb = files.find(file => /^\.thumbnail\./.test(file.name));
+        const pack = files.find(file => file.name === "art.pack"), legacy = files.filter(file => /^\.image-[0-9a-f]+\./.test(file.name)), thumb = files.find(file => /^\.thumbnail\./.test(file.name));
         const packBytes = Number(pack?.size) || 0, legacyBytes = legacy.reduce((sum, file) => sum + (Number(file.size) || 0), 0), thumbBytes = Number(thumb?.size) || 0;
         const total = packBytes + legacyBytes + thumbBytes;
         result.titles += 1;
@@ -1972,10 +2004,12 @@
     getFolderUri: () => getFolderUri({ prompt: false }),
     backfillArtPacks,
     inspectArtworkFiles,
+    makeThumbnail,
     loadItemImages,
     yieldToForeground,
     isImageObjectUrlAvailable,
     cacheItemImages,
+    saveItemArtworkToFolder,
     cachedItemArt,
     cacheLibraryImages,
     hydrateThumbnails,

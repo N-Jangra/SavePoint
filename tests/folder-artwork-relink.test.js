@@ -10,18 +10,18 @@ const backend = fs.readFileSync(path.join(__dirname, "..", "frontend", "backend"
 test("selected-folder artwork recovery links stable poster and screenshot filenames", () => {
   const relink = backend.slice(backend.indexOf("function relinkExistingArtwork("), backend.indexOf("function hasCompleteArtworkRefs("));
   const helpers = backend.slice(backend.indexOf("function artworkMimeType("), backend.indexOf("function hasCompleteArtworkRefs("));
-  const { relinkExistingArtwork } = new Function(`${helpers}; return { relinkExistingArtwork };`)();
+  const { relinkExistingArtwork, artworkStem } = new Function(`${helpers}; return { relinkExistingArtwork, artworkStem };`)();
   const candidates = [
     { paths: [["image"]], source: "https://example.test/poster.jpg" },
     { paths: [["cachedDetails", "sections", 0, "items", 0, "image"]], source: "https://example.test/still.jpg" }
   ];
   const files = [
     { name: ".thumbnail.webp", uri: "tree/poster" },
-    { name: ".image-1.jpg", uri: "tree/still" }
+    { name: `${artworkStem(candidates[1])}.jpg`, uri: "tree/still" }
   ];
   assert.deepEqual(JSON.parse(JSON.stringify(relinkExistingArtwork(candidates, files))), [
     { paths: [["image"]], fileName: ".thumbnail.webp", mimeType: "image/webp" },
-    { paths: [["cachedDetails", "sections", 0, "items", 0, "image"]], fileName: ".image-1.jpg", mimeType: "image/jpeg" }
+    { paths: [["cachedDetails", "sections", 0, "items", 0, "image"]], fileName: `${artworkStem(candidates[1])}.jpg`, mimeType: "image/jpeg" }
   ]);
 });
 

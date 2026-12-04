@@ -32,7 +32,7 @@
   };
   window.visualViewport?.addEventListener("resize", syncSoftKeyboardState, { passive: true });
   window.addEventListener("resize", syncSoftKeyboardState, { passive: true });
-  const titles = { steam: "Steam", games: "Games", profile: "Profile", favorites: "Favorites", "profile-cover": "Edit profile", dashboard: "My games", library: "My games", discover: "Explore", explore: "Explore", mix: "Mix fetch", setup: "Quick setup", achievements: "Achievements", details: "Details", add: "Add Game", "import-preview": "Import List", export: "Export", sync: "Metadata Sync", statistics: "Statistics", settings: "Settings" };
+  const titles = { thumbnails: "Thumbnails", steam: "Steam", games: "Games", profile: "Profile", favorites: "Favorites", "profile-cover": "Edit profile", dashboard: "My games", library: "My games", discover: "Explore", explore: "Explore", mix: "Mix fetch", setup: "Quick setup", achievements: "Achievements", details: "Details", add: "Add Game", "import-preview": "Import List", export: "Export", sync: "Metadata Sync", statistics: "Statistics", settings: "Settings" };
   // Three tabs, like ScreenMark: Games (ongoing + upcoming), Explore (search and browse sources), Profile.
   const navItems = [
     { key: "games", label: "Games", icon: "gamepad-2", locked: true },
@@ -50,7 +50,7 @@
   const prefsDefaults = {
     splashStyle: "a", splashSize: 100, splashName: null,
     theme: "system", textSize: "normal", dateFormat: "auto", iconStyle: "inline", imageStorage: "all", artworkFormat: "both", artworkMaxEdge: 500, libraryMemory: "auto", detailCacheMode: "javascript", favoritesOnly: false, reduceMotion: false, animationSpeed: "normal", animationCustom: 100, animationEasing: "smooth", pageTransition: "rise", cardEntrance: "none", animationStagger: false, sheetAnimation: "slide", pressEffect: "shrink", hoverLift: false, navBounce: true, progressAnimation: true, skeletonShimmer: true, font: "system", mainColor: "#6355f8", categoryColors: {},
-    showSidebar: true, showScrollbars: false, bottomBarStyle: "icon-color", bottomBarCorners: "sharp", bottomBarLabels: "icons-only", bottomBarBackground: "solid", bottomBarTransparency: 100, bottomBarLayout: "spread", navIcons: { games: "gamepad-2", discover: "compass", profile: "user-round" },
+    showSteamTab: false, showSidebar: true, showScrollbars: false, bottomBarStyle: "icon-color", bottomBarCorners: "sharp", bottomBarLabels: "icons-only", bottomBarBackground: "solid", bottomBarTransparency: 100, bottomBarLayout: "spread", navIcons: { games: "gamepad-2", discover: "compass", steam: "badge-percent", profile: "user-round" },
     navLayoutVersion: 4, navBar: { order: ["games", "discover", "profile"], visible: { games: true, discover: true, profile: true } },
     metadataSourceOrder: ["howlongtobeat", "steamdb", "igdb", "rawg", "freetogame"], customSources: [],
     dashboardView: "list", dashboardDefaultCategory: "remember", dashboardDefaultPlatform: "all", dashboardPlatformFilter: "all", cardCorners: "rounded", dashboardDensity: "comfortable", dashboardGroupBy: "status", dashboardSort: "alphabetical-asc", dashboardStatusFilter: "all", dashboardRowActions: "menu", oneHandedMode: "off", tabletTwoColumn: true, showThumbnails: true, showRatings: true, showProgress: true, ratingFormat: "5-stars",
@@ -169,6 +169,7 @@
     if (!prefs.folderSyncDelayShortened) { if (Number(prefs.folderSyncDelay) === 30) prefs.folderSyncDelay = 5; prefs.folderSyncDelayShortened = true; }
     prefs.bottomBarCorners = "sharp"; // no longer a setting: always sharp on every device
     if (!["icons-labels", "icons-only"].includes(prefs.bottomBarLabels)) prefs.bottomBarLabels = prefsDefaults.bottomBarLabels;
+    prefs.showSteamTab = prefs.showSteamTab === true;
     prefs.showSidebar = prefs.showSidebar !== false;
     prefs.showScrollbars = prefs.showScrollbars === true;
     if (prefs.bottomBarBackground !== "transparent") prefs.bottomBarTransparency = 100;
@@ -718,7 +719,7 @@
     const byKey = new Map([...navItems, steamNavItem].map(item => [item.key, item]));
     // Steam sits fixed in the third place, just before the last button (Profile).
     const barOrder = prefs.navBar.order.filter(key => key !== "steam" && prefs.navBar.visible[key] !== false);
-    barOrder.splice(Math.max(0, barOrder.length - 1), 0, "steam");
+    if (prefs.showSteamTab) barOrder.splice(Math.max(0, barOrder.length - 1), 0, "steam");
     bar.innerHTML = barOrder.map(key => {
       const item = byKey.get(key); if (!item) return "";
       const icon = prefs.navIcons[key] || item.icon;
@@ -730,7 +731,7 @@
   function renderSidebar() {
     const sidebar = $("#sidebar-nav");
     if (!sidebar) return;
-    sidebar.innerHTML = [...navItems.slice(0, -1), steamNavItem, ...navItems.slice(-1)].map(item => {
+    sidebar.innerHTML = [...navItems.slice(0, -1), ...(prefs.showSteamTab ? [steamNavItem] : []), ...navItems.slice(-1)].map(item => {
       const icon = prefs.navIcons[item.key] || item.icon;
       const iconMarkup = item.key === "dashboard" && icon === "controller" ? '<img src="icons/controller.svg" alt="">' : `<i data-lucide="${safeLucideName(icon)}"></i>`;
       return `<button type="button" class="sidebar-nav-button${navKeyFor() === item.key ? " active" : ""}" data-sidebar-page="${item.key}" aria-current="${navKeyFor() === item.key ? "page" : "false"}"><span class="sidebar-nav-icon" aria-hidden="true">${iconMarkup}</span><span>${esc(item.label)}</span></button>`;
@@ -784,6 +785,8 @@
   window.addEventListener("pagehide", saveSessionUi);
   document.addEventListener("visibilitychange", () => { if (document.hidden) saveSessionUi(); else { lastVisibleScrollHash = location.hash || "#games"; lastVisibleScrollY = Math.max(0, Math.round(window.scrollY || 0)); } });
   function goto(next, updateHistory = true, back = false) {
+    // Leaving a settings sub-page: forget where it was scrolled so opening it again starts at the top.
+    if (back && page === "settings" && settingsGroup) scrollMemory.delete(scrollKey());
     if (!back) rememberScroll();
     const previousPage = page;
     if (next === "search" || next === "dashboard") next = "library";
@@ -850,7 +853,7 @@
   }
   function navigateBackTo(route) {
     const [path, query = ""] = String(route || "dashboard").replace(/^#/, "").split("?");
-    rememberScroll(); // before the target page/group replaces the current one
+    if (page === "settings" && settingsGroup) scrollMemory.delete(scrollKey()); else rememberScroll(); // before the target page/group replaces the current one
     if (path.split("/")[0] === "settings") {
       const section = path.split("/")[1] || "";
       settingsGroup = section === "manage-backups" ? "backups" : section || null;
@@ -889,7 +892,7 @@
     if (fullLogs.logcat && settingsGroup === "logcat") logEntries = mergeLogLists(fullLogs.logcat, logEntries);
     if (fullLogs.history && settingsGroup === "history") changeLog = mergeLogLists(fullLogs.history, changeLog);
     const libraryStatus = page === "library" ? new URLSearchParams(location.hash.split("?")[1] || "").get("status") || "" : "";
-    return { steamPage: Object.assign(steamPageState, { rows: page === "steam" ? steamRows() : null }), packBackfill: packBackfillView(), artScan: artScanView(), setup: setupState, statsView, gamesTab, gamesView, libraryState, libraryStatus, libraryLoading, selectMode, favoritePickerMode, statusOptions, protectedStatuses: PROTECTED_STATUSES, libraryStatusGroups, achievementId, logQuery, logFrom, logTo, changeLog, settingsOrigin, exportOptions, itemCount: items.length, statsLimits, storagePersistence, libraryBytes: page === "settings" ? estimateLibraryBytes() : 0, dataRevision: localMutationRevision, dashboardRendered: dashboardRenderedCounts(), syncJob, syncCounts, syncShown, reviewShown, syncBackHref, reviewItems: page === "sync" ? items.filter(item => item.matchReview?.length).map(item => ({ ...item, matchReview: item.matchReview.map(flag => ({ ...flag, name: window.SplitAppSources?.list?.().find(source => source.key === flag.key)?.name || flag.key })) })) : [], config, prefs, items, history, logEntries, activeCategory, libraryQuery, discoverQuery, addMetadataQuery, mixQuery: exploreQuery, importState, nativeAndroid, dashboardPageSize, statsRange, statsSubpage, statsActivityDate, settingsGroup, settingsParam, settingsFrom, discoverSource, dashboardStatusFilter, dashboardPlatformFilter, matchesPlatform, detailItemId, detailPreview, detailStackSize: detailStack.length, detailTab, detailEditMode, editingItem: itemById(entryDraftId) || null, addReturnPage, navItems, metadataSourceFilter, performanceBenchmark, performanceBenchmarkSelection,
+    return { thumbJob: page === "thumbnails" ? thumbJobView() : null, steamPage: Object.assign(steamPageState, { rows: page === "steam" ? steamRows() : null }), packBackfill: packBackfillView(), artScan: artScanView(), artworkStatusMarkup, setup: setupState, statsView, gamesTab, gamesView, libraryState, libraryStatus, libraryLoading, selectMode, favoritePickerMode, statusOptions, protectedStatuses: PROTECTED_STATUSES, libraryStatusGroups, achievementId, logQuery, logFrom, logTo, changeLog, settingsOrigin, exportOptions, itemCount: items.length, statsLimits, storagePersistence, libraryBytes: page === "settings" ? estimateLibraryBytes() : 0, dataRevision: localMutationRevision, dashboardRendered: dashboardRenderedCounts(), syncJob, syncCounts, syncShown, reviewShown, syncBackHref, reviewItems: page === "sync" ? items.filter(item => item.matchReview?.length).map(item => ({ ...item, matchReview: item.matchReview.map(flag => ({ ...flag, name: window.SplitAppSources?.list?.().find(source => source.key === flag.key)?.name || flag.key })) })) : [], config, prefs, items, history, logEntries, activeCategory, libraryQuery, discoverQuery, addMetadataQuery, mixQuery: exploreQuery, importState, nativeAndroid, dashboardPageSize, statsRange, statsSubpage, statsActivityDate, settingsGroup, settingsParam, settingsFrom, discoverSource, dashboardStatusFilter, dashboardPlatformFilter, matchesPlatform, detailItemId, detailPreview, detailStackSize: detailStack.length, detailTab, detailEditMode, editingItem: itemById(entryDraftId) || null, addReturnPage, navItems, metadataSourceFilter, performanceBenchmark, performanceBenchmarkSelection,
       detailData, detailError, detailLoading, detailReturnPage, detailRestorePending, trashRows: page === "settings" && settingsGroup === "trash" ? readTrash() : [], category, labelCategory, defaultStatus, esc, safeLucideName, isLocalImageUrlAvailable: localImageUrlAvailable };
   }
   function dashboardSortedItems(context = pageContext()) {
@@ -1055,7 +1058,8 @@
   const thumbKeyIndex = new Map(); // item key -> cache key currently held
   const staleThumbGenerations = new Set();
   const thumbKeyOf = (item, landscape) => `${item.id}:${landscape ? "l" : "p"}`;
-  const thumbSigOf = item => String(item.localImageFingerprint || item.thumbnailPath || "");
+  // A cover the user picked has its own identity, so the library poster saved for the previous cover is never reused for it.
+  const thumbSigOf = item => item.customCover ? `u:${artUrlHash(String(item.customCover))}` : String(item.localImageFingerprint || item.thumbnailPath || "");
   const imageUrlIsLive = url => [...document.images].some(image => image.currentSrc === url || image.src === url);
   function localImageUrlAvailable(url) {
     if (!/^blob:/i.test(String(url || ""))) return true;
@@ -1163,31 +1167,45 @@
   const artScanSaved = () => { try { return JSON.parse(localStorage.getItem(artScanKey) || "null"); } catch (_) { return null; } };
   const artScanAvailable = () => Boolean(nativeAndroid && window.SplitAppBackend?.inspectArtworkFiles);
   const artScanMb = bytes => `${(Number(bytes || 0) / 1048576).toFixed(1)} MB`;
+  const artDuration = ms => { const s = Math.max(0, Math.round(ms / 1000)); return s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.floor(s % 3600 / 60)}m` : s >= 60 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${s}s`; };
+  // Markup for one status block (headline, progress bar, note, detail rows) on the Artwork settings page. Painted live while a job runs.
+  function artworkStatusMarkup(view) {
+    if (!view) return "";
+    const percent = view.percent == null ? null : Math.max(0, Math.min(100, Math.round(view.percent)));
+    const bar = percent == null ? "" : `<div class="art-progress${view.running ? " running" : ""}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><span style="width:${percent}%"></span></div>`;
+    const rows = (view.rows || []).map(([label, value]) => `<div class="storage-breakdown-row"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`).join("");
+    return `<div class="art-status-head"><strong>${esc(view.headline || "")}</strong>${percent == null ? "" : `<span>${percent}%</span>`}</div>${bar}<p class="storage-note">${esc(view.text || "")}</p>${rows}`;
+  }
   function artScanView() {
-    if (!artScanAvailable()) return { available: false };
+    if (!artScanAvailable()) return { available: false, headline: "Not available", text: !nativeAndroid ? "Checking the artwork folder is available in the Android app." : "Choose a storage folder in Settings → Backups first." };
     const saved = artScanSaved(), p = artScan.progress;
-    let text = "Counts titles with a pack, with picture files only and with neither, and how much space they use. It only lists the folder; nothing is written or deleted.";
-    let rows = [];
-    if (artScan.running) text = p ? `Checking: ${p.done} of ${p.total} titles…` : "Starting…";
-    else if (saved) {
-      text = `Last checked ${new Date(saved.checkedAt).toLocaleString()}.`;
+    let headline = "Not checked yet", text = "Counts items with a pack, with picture files only and with neither, and how much space they use. It only lists the folder; nothing is written or deleted.";
+    let rows = [], percent = null;
+    if (artScan.running) {
+      headline = "Checking the artwork folder";
+      percent = p && p.total ? p.done / p.total * 100 : 0;
+      text = p ? `${p.done} of ${p.total} folders checked.` : "Listing the storage folder…";
+      if (p && p.total) rows = [["Folders checked", `${p.done} of ${p.total}`], ["Elapsed", artDuration(Date.now() - artScan.startedAt)]];
+    } else if (saved) {
+      headline = "Last check"; percent = 100;
+      text = `Checked ${new Date(saved.checkedAt).toLocaleString()}.`;
       const titleOf = id => items.find(item => String(item.id) === String(id))?.title || id;
-      rows = [["Titles with a pack", saved.withPack], ["Titles with picture files only", saved.legacyOnly], ["Titles with only a poster thumbnail", saved.thumbOnly || 0], ["Titles with no artwork files", saved.neither], ["Artwork in the folder", artScanMb(saved.bytes)], ["In packs", artScanMb(saved.packBytes)], ["In picture files", artScanMb(saved.legacyBytes)], ["Poster thumbnails", artScanMb(saved.thumbBytes)]];
-      Object.entries(saved.byCategory || {}).forEach(([key, row]) => rows.push([`${key}: ${row.titles} titles, ${row.withPack} with a pack`, artScanMb(row.bytes)]));
+      rows = [["Items with a pack", saved.withPack], ["Items with picture files only", saved.legacyOnly], ["Items with only a poster thumbnail", saved.thumbOnly || 0], ["Items with no artwork files", saved.neither], ["Artwork in the folder", artScanMb(saved.bytes)], ["In packs", artScanMb(saved.packBytes)], ["In picture files", artScanMb(saved.legacyBytes)], ["Poster thumbnails", artScanMb(saved.thumbBytes)]];
+      Object.entries(saved.byCategory || {}).forEach(([key, row]) => rows.push([`${key}: ${row.titles} items, ${row.withPack} with a pack`, artScanMb(row.bytes)]));
       (saved.largest || []).forEach(row => rows.push([`Largest: ${titleOf(row.id)}${row.pack ? " (pack)" : ` (${row.images} pictures)`}`, artScanMb(row.bytes)]));
     }
-    return { available: true, running: artScan.running, text, rows };
+    return { available: true, running: artScan.running, headline, percent, text, rows };
   }
   function paintArtScan() {
     const view = artScanView();
-    const note = document.getElementById("art-scan-status");
-    if (note) note.textContent = view.text || "";
+    const box = document.getElementById("art-scan-status");
+    if (box) box.innerHTML = artworkStatusMarkup(view);
     const label = document.querySelector('[data-storage-action="art-folder-scan"] strong');
     if (label) label.textContent = view.running ? "Stop checking" : "Check artwork folder";
   }
   async function runArtScan() {
     if (artScan.running || !artScanAvailable()) return;
-    artScan.running = true; artScan.stop = false; artScan.progress = null; paintArtScan();
+    artScan.running = true; artScan.stop = false; artScan.progress = null; artScan.startedAt = Date.now(); paintArtScan();
     let result = null;
     try { result = await window.SplitAppBackend.inspectArtworkFiles({ shouldStop: () => artScan.stop, onProgress: progress => { artScan.progress = progress; paintArtScan(); } }); }
     catch (error) { recordLog("warning", `Artwork folder check failed: ${error?.message || error}`); }
@@ -1204,26 +1222,48 @@
   ["scroll", "touchstart", "pointerdown", "wheel"].forEach(type => window.addEventListener(type, () => { packBackfill.lastInputAt = Date.now(); }, { passive: true, capture: true }));
   const packBackfillSaved = () => { try { return JSON.parse(localStorage.getItem(packBackfillKey) || "null"); } catch (_) { return null; } };
   const packBackfillAvailable = () => Boolean(nativeAndroid && window.SplitAppBackend?.backfillArtPacks && prefs.imageStorage !== "online" && prefs.artworkFormat !== "images");
+  function packBackfillRows(s, total) {
+    const rows = [["Checked", `${s.checked || 0} of ${total || s.total || s.checked || 0}`], ["Packs built", s.migrated || 0], ["Already complete", s.alreadyPacked || 0]];
+    if (s.skippedSmall != null) rows.push(["Skipped (one picture)", s.skippedSmall]);
+    rows.push(["No artwork files", s.noArtwork || 0], ["Folder not found", s.noFolder || 0], ["Failed", s.failed || 0]);
+    return rows;
+  }
   function packBackfillView() {
-    if (!packBackfillAvailable()) return { available: false };
+    if (!packBackfillAvailable()) {
+      const reason = !nativeAndroid ? "Artwork packs are built in the Android app." : prefs.imageStorage === "online" ? "Artwork is set to online only, so there is nothing to pack. Change image storage first." : prefs.artworkFormat === "images" ? "Artwork files is set to Images only. Choose Images and packs or Packs only below." : "Not available on this device.";
+      return { available: false, headline: "Not available", text: reason };
+    }
     const saved = packBackfillSaved(), p = packBackfill.progress;
-    let text;
-    if (packBackfill.running) text = p ? `Building packs: ${p.checked} of ${p.total} games checked, ${p.migrated} built, ${p.failed} failed.${packBackfill.auto ? " Started automatically." : ""}` : "Starting…";
-    else if (saved?.done) text = `Finished ${new Date(saved.at).toLocaleDateString()}: ${saved.summary.migrated} built, ${saved.summary.alreadyPacked} already complete, ${saved.summary.failed} failed.`;
-    else if (saved) text = `Stopped at ${saved.summary.checked} games. It resumes where complete packs are skipped.`;
-    else text = "Not run yet. Packs group each game's pictures into one file in your storage folder so it opens faster; your image files are not changed or deleted.";
-    return { available: true, running: packBackfill.running, text };
+    let headline, text, rows = [], percent = null;
+    if (packBackfill.running) {
+      const total = p?.total || items.length, checked = p?.checked || 0, elapsed = Date.now() - packBackfill.startedAt;
+      headline = packBackfill.auto ? "Building packs (started automatically)" : "Building packs";
+      percent = total ? checked / total * 100 : 0;
+      text = p?.indexing ? "Reading the storage folder (the first step is slow on a large library)…" : p?.working && p.current ? `Working on “${p.current}”…` : p ? "Working…" : "Starting…";
+      if (p) { rows = packBackfillRows(p, total); if (p.current) rows.push(["Current", p.current]); }
+      rows.push(["Elapsed", artDuration(elapsed)]);
+      if (checked >= 3 && total > checked) rows.push(["Time left (estimate)", artDuration(elapsed / checked * (total - checked))]);
+    } else if (saved?.summary) {
+      const total = saved.total || saved.summary.total || saved.summary.checked;
+      headline = saved.done ? "Finished" : "Stopped"; percent = saved.done ? 100 : (total ? saved.summary.checked / total * 100 : null);
+      text = saved.done ? `Finished ${new Date(saved.at).toLocaleString()}.` : `Stopped at ${saved.summary.checked} of ${total}. Running it again skips packs that are already complete.`;
+      rows = packBackfillRows(saved.summary, total);
+      if (saved.duration) rows.push(["Took", artDuration(saved.duration)]);
+    } else {
+      headline = "Not run yet"; text = "Packs group each item's pictures into one file in your storage folder so it opens faster; your image files are not changed or deleted.";
+    }
+    return { available: true, running: packBackfill.running, headline, percent, text, rows };
   }
   function paintPackBackfill() {
     const view = packBackfillView();
-    const note = document.getElementById("pack-backfill-status");
-    if (note) note.textContent = view.text || "";
+    const box = document.getElementById("pack-backfill-status");
+    if (box) box.innerHTML = artworkStatusMarkup(view);
     const label = document.querySelector('[data-storage-action="art-pack-backfill"] strong');
     if (label) label.textContent = view.running ? "Stop building packs" : "Build artwork packs";
   }
   async function runPackBackfill({ auto = false } = {}) {
     if (packBackfill.running || !packBackfillAvailable() || !items.length) return;
-    packBackfill.running = true; packBackfill.stop = false; packBackfill.auto = auto; packBackfill.progress = { checked: 0, total: items.length, migrated: 0, failed: 0 };
+    packBackfill.running = true; packBackfill.stop = false; packBackfill.auto = auto; packBackfill.startedAt = Date.now(); packBackfill.progress = { checked: 0, total: items.length, migrated: 0, failed: 0 };
     paintPackBackfill();
     let summary = null;
     try {
@@ -1231,7 +1271,7 @@
         shouldStop: () => packBackfill.stop,
         beforeEach: async () => {
           // Wait for quiet: visible app, no recent scrolling or tapping, no metadata sync in flight.
-          while (!packBackfill.stop && (document.hidden || Date.now() - packBackfill.lastInputAt < 2500 || (syncJob && !syncJob.finished && !syncJob.paused))) await new Promise(resolve => setTimeout(resolve, 1000));
+          while (!packBackfill.stop && (document.hidden || (auto && Date.now() - packBackfill.lastInputAt < 2500) || (auto && syncJob && !syncJob.finished && !syncJob.paused))) await new Promise(resolve => setTimeout(resolve, 1000));
         },
         onProgress: progress => { packBackfill.progress = { ...progress }; paintPackBackfill(); }
       });
@@ -1239,7 +1279,7 @@
     const stopped = packBackfill.stop;
     packBackfill.running = false; packBackfill.stop = false;
     if (summary && !summary.unavailable) {
-      try { localStorage.setItem(packBackfillKey, JSON.stringify({ done: !stopped && summary.checked >= items.length - 1, format: prefs.artworkFormat, at: Date.now(), summary })); } catch (_) {}
+      try { localStorage.setItem(packBackfillKey, JSON.stringify({ done: !stopped && summary.checked >= items.length - 1, format: prefs.artworkFormat, at: Date.now(), total: items.length, duration: Date.now() - packBackfill.startedAt, summary })); } catch (_) {}
       recordLog("info", `Artwork packs ${stopped ? "stopped" : "finished"}: ${summary.migrated} built, ${summary.alreadyPacked} already complete, ${summary.failed} failed.`);
     }
     paintPackBackfill();
@@ -1267,6 +1307,156 @@
       try { await cachedThumbUrls(wanted.slice(offset, offset + 40)); } catch (_) {}
     }
   }
+  // Thumbnails page: rebuilds every list poster with live progress (started from the profile menu).
+  const thumbJob = { running: false, stop: false, paused: false, phase: "idle", message: "", startedAt: 0, finishedAt: 0, posters: { total: 0, done: 0, downloaded: 0, failed: 0, missing: 0 }, sources: { total: 0, done: 0, failed: 0, achievements: 0 }, media: { total: 0, done: 0, images: 0 }, achievements: { total: 0, done: 0 }, packs: { total: 0, done: 0, built: 0 }, folder: { total: 0, done: 0, failed: 0 }, current: "", log: [] };
+  let thumbJobTimer = 0;
+  function thumbJobPaint() {
+    if (page !== "thumbnails" || thumbJobTimer || document.hidden) return;
+    thumbJobTimer = setTimeout(() => { thumbJobTimer = 0; if (page === "thumbnails") render(); }, 400);
+  }
+  async function thumbJobGate() { while (thumbJob.paused && !thumbJob.stop) await new Promise(resolve => setTimeout(resolve, 400)); }
+  function thumbJobLog(text) { thumbJob.log.unshift(`${new Date().toLocaleTimeString()} ${text}`); thumbJob.log.length = Math.min(thumbJob.log.length, 40); }
+  function thumbJobView() { return { ...thumbJob, posters: { ...thumbJob.posters }, sources: { ...thumbJob.sources }, media: { ...thumbJob.media }, achievements: { ...thumbJob.achievements }, packs: { ...thumbJob.packs }, folder: { ...thumbJob.folder }, log: [...thumbJob.log], online: navigator.onLine, available: nativeAndroid && Boolean(window.SplitAppIDB?.putThumbs) }; }
+  async function runThumbJob() {
+    if (thumbJob.running) return;
+    if (!nativeAndroid || !window.SplitAppIDB?.putThumbs) { thumbJob.message = "Thumbnail refresh needs the Android app."; thumbJobPaint(); return; }
+    Object.assign(thumbJob, { running: true, stop: false, paused: false, phase: "posters", message: "", startedAt: Date.now(), finishedAt: 0, current: "", log: [], posters: { total: 0, done: 0, downloaded: 0, failed: 0, missing: 0 }, sources: { total: 0, done: 0, failed: 0, achievements: 0 }, media: { total: 0, done: 0, images: 0 }, achievements: { total: 0, done: 0 }, packs: { total: 0, done: 0, built: 0 }, folder: { total: 0, done: 0, failed: 0 } });
+    thumbJobLog("Started."); thumbJobPaint();
+    try {
+      thumbFillTried.clear();
+      while (thumbFillRunning) await new Promise(resolve => setTimeout(resolve, 1000));
+      thumbJob.current = "Reading saved pictures from the folder"; thumbJobPaint();
+      await fillThumbCache();
+      const have = new Set(((await window.SplitAppIDB.listThumbKeys()) || []).map(row => row[0]));
+      thumbJob.posters.total = items.length; thumbJob.posters.done = items.filter(item => have.has(thumbKeyOf(item, false))).length;
+      const posterUrl = item => String(item.customCover || item.image || item.cachedDetails?.portraitImage || "");
+      const todo = items.filter(item => !have.has(thumbKeyOf(item, false)) && /^https:\/\//i.test(posterUrl(item)));
+      let index = 0;
+      if (todo.length && navigator.onLine && window.SplitAppBackend?.makeThumbnail) {
+        const worker = async () => {
+          while (index < todo.length) {
+            await thumbJobGate(); if (thumbJob.stop) break;
+            const item = todo[index++];
+            thumbJob.current = item.title || "";
+            try {
+              const image = await window.SplitAppBackend.makeThumbnail(posterUrl(item), 342);
+              const blob = image?.base64Content ? await dataUrlToBlob(`data:${image.mimeType || "image/webp"};base64,${image.base64Content}`) : null;
+              if (!blob) throw new Error("no image");
+              await window.SplitAppIDB.putThumbs([[thumbKeyOf(item, false), thumbSigOf(item), blob]]);
+              thumbJob.posters.done += 1; thumbJob.posters.downloaded += 1;
+            } catch (_) { thumbJob.posters.failed += 1; thumbJobLog(`No poster: ${item.title || item.id}`); }
+            thumbJobPaint();
+          }
+        };
+        await Promise.all([worker(), worker(), worker()]);
+      } else if (todo.length) thumbJobLog("Offline: titles without a saved picture were skipped.");
+      thumbJob.posters.missing = Math.max(0, thumbJob.posters.total - thumbJob.posters.done);
+      thumbJobLog(`Posters: ${thumbJob.posters.done} of ${thumbJob.posters.total} ready.`);
+      // Linked sources: games whose saved details lack the screenshot / achievement sections (or never had a linked-source check) are fetched
+      // once through every linked source, so RAWG's screenshots and achievements, HowLongToBeat and the others are all kept on the device.
+      const games = items.filter(item => item.category === "game");
+      const hasSection = (details, pattern) => (details?.sections || []).some(section => pattern.test(String(section?.title || "")) && (section.items || []).length);
+      const stored = new Map();
+      const storedDetails = async item => { if (!stored.has(item.id)) { let row = item.cachedDetails || null; if (!row) { try { row = await window.SplitAppIDB.getDetails?.(item.id); } catch (_) {} } stored.set(item.id, row || null); } return stored.get(item.id); };
+      if (!thumbJob.stop && navigator.onLine && prefs.metadataMode !== "offline" && window.SplitAppDetails?.load) {
+        thumbJob.phase = "sources"; thumbJob.current = "Checking saved details"; thumbJobPaint();
+        const need = [];
+        for (const item of games) {
+          if (!item.metadataSource || !item.providerId) continue;
+          const row = await storedDetails(item);
+          const hasMedia = hasSection(row, /screenshot|gallery|media/i), hasAch = hasSection(row, /achievement/i);
+          if (hasAch) thumbJob.sources.achievements += 1;
+          if (!row || !hasMedia || (!hasAch && !item.thumbSourcesAt)) need.push(item);
+        }
+        thumbJob.sources.total = games.filter(item => item.metadataSource && item.providerId).length;
+        thumbJob.sources.done = thumbJob.sources.total - need.length;
+        let next = 0;
+        const sourceWorker = async () => {
+          while (next < need.length) {
+            await thumbJobGate(); if (thumbJob.stop) break;
+            const item = need[next++]; thumbJob.current = item.title || "";
+            try {
+              const settings = detailSettings({ forceRefresh: true });
+              const loaded = item.metadataSource === "mix" ? await window.SplitAppMix.load(item, { ...settings, background: true }) : await window.SplitAppDetails.load(item, settings);
+              if (!loaded) throw new Error("no details");
+              const tracking = { status: item.status, goal: item.goal, progress: item.progress, completionTarget: item.completionTarget, completionTargetHours: item.completionTargetHours };
+              item.cachedDetails = loaded; rememberHydratedDetails(item, loaded);
+              item.metadataFetchedAt = loaded?.fetchedAt || loaded?.facts?.fetchedAt || Date.now();
+              persistDetailListFacts(item, loaded);
+              if (item.metadataSource === "mix") { item.mixSources = loaded.mixSources || item.mixSources; item.mixSourceKeys = loaded.facts?.sources || item.mixSourceKeys || []; }
+              item.facts = mergeFacts(item.facts, loaded.facts);
+              item.description = loaded.description || item.description;
+              Object.assign(item, tracking);
+              applyDefaultGoal(item); ensureCoverGallery(item);
+              item.thumbSourcesAt = Date.now(); item.updatedAt = Date.now();
+              stored.set(item.id, loaded);
+              if (hasSection(loaded, /achievement/i)) thumbJob.sources.achievements += 1;
+              await persist({ ids: [item.id] });
+              thumbJob.sources.done += 1;
+            } catch (error) { item.thumbSourcesAt = Date.now(); thumbJob.sources.failed += 1; thumbJobLog(`Sources failed: ${item.title || item.id}`); }
+            thumbJobPaint();
+          }
+        };
+        await Promise.all([sourceWorker(), sourceWorker()]);
+        thumbJobLog(`Sources: ${thumbJob.sources.done} of ${thumbJob.sources.total} games have their linked-source details; ${thumbJob.sources.achievements} with achievements.`);
+      } else if (!thumbJob.stop) thumbJobLog("Offline: linked sources were skipped.");
+      // Media: screenshots, backdrops and achievement icons of every game are saved to the device cache from the details above.
+      if (!thumbJob.stop && window.SplitAppBackend?.cacheItemImages) {
+        thumbJob.phase = "media"; thumbJob.current = ""; thumbJobPaint();
+        const withDetails = [];
+        for (const item of games) { const row = await storedDetails(item); if (row) withDetails.push({ item, row }); }
+        thumbJob.media.total = withDetails.length;
+        thumbJob.achievements.total = withDetails.filter(entry => hasSection(entry.row, /achievement/i)).length;
+        let at = 0;
+        const mediaWorker = async () => {
+          while (at < withDetails.length) {
+            await thumbJobGate(); if (thumbJob.stop) break;
+            const { item, row } = withDetails[at++]; thumbJob.current = item.title || "";
+            try {
+              const cached = await window.SplitAppBackend.cacheItemImages({ ...item, cachedDetails: row }, prefs.imageCacheMaxEntries);
+              thumbJob.media.images += Number(cached) || 0;
+              if (hasSection(row, /achievement/i)) thumbJob.achievements.done += 1;
+            } catch (_) {}
+            thumbJob.media.done += 1; thumbJobPaint();
+          }
+        };
+        await Promise.all([mediaWorker(), mediaWorker()]);
+        thumbJobLog(`Media: ${thumbJob.media.done} games cached, ${thumbJob.media.images} pictures saved; achievements for ${thumbJob.achievements.done} games.`);
+      }
+      // Folder: each game's cached pictures are written into its title folder as one art pack (plus the poster file), from the device cache only.
+      if (!thumbJob.stop && window.SplitAppBackend?.saveItemArtworkToFolder && nativeFolderStorage) {
+        thumbJob.phase = "folder"; thumbJob.current = ""; thumbJobPaint();
+        const targets = [];
+        for (const item of games) { if (item.artSavedAt) continue; const row = await storedDetails(item); if (row) targets.push({ item, row }); }
+        thumbJob.folder.total = targets.length;
+        let saved = 0;
+        for (const { item, row } of targets) {
+          await thumbJobGate(); if (thumbJob.stop) break;
+          thumbJob.current = item.title || ""; thumbJobPaint();
+          try {
+            const copy = { ...item, cachedDetails: row };
+            await window.SplitAppBackend.saveItemArtworkToFolder(copy);
+            Object.assign(item, { localImageFiles: copy.localImageFiles, thumbnailPath: copy.thumbnailPath, thumbnailMime: copy.thumbnailMime, localImageFingerprint: copy.localImageFingerprint, artSavedAt: Date.now() });
+            thumbJob.folder.done += 1; saved += 1;
+            if (saved % 25 === 0) await persist({ ids: targets.filter(entry => entry.item.artSavedAt).map(entry => entry.item.id) });
+          } catch (_) { thumbJob.folder.failed += 1; thumbJobLog(`Folder save failed: ${item.title || item.id}`); }
+          thumbJobPaint();
+        }
+        try { await persist({ ids: targets.filter(entry => entry.item.artSavedAt).map(entry => entry.item.id) }); } catch (_) {}
+        thumbJobLog(`Folder: ${thumbJob.folder.done} of ${thumbJob.folder.total} games saved, ${thumbJob.folder.failed} failed.`);
+      }
+      await thumbJobGate();
+      if (!thumbJob.stop && packBackfillAvailable()) {
+        thumbJob.phase = "packs"; thumbJob.current = ""; thumbJobPaint();
+        const poll = setInterval(() => { const progress = packBackfill.progress || {}; thumbJob.packs = { total: progress.total || 0, done: progress.checked || 0, built: progress.migrated || 0 }; if (thumbJob.stop) packBackfill.stop = true; thumbJobPaint(); }, 1000);
+        try { while (packBackfill.running) await new Promise(resolve => setTimeout(resolve, 2000)); await runPackBackfill(); } finally { clearInterval(poll); }
+        thumbJobLog(`Packs: ${thumbJob.packs.built} built or updated.`);
+      }
+      thumbJob.phase = thumbJob.stop ? "stopped" : "done";
+      thumbJob.message = thumbJob.stop ? "Stopped." : "Finished.";
+    } catch (error) { thumbJob.phase = "failed"; thumbJob.message = "Could not finish."; thumbJobLog(`Failed: ${error?.message || error}`); }
+    finally { thumbJob.running = false; thumbJob.current = ""; thumbJob.finishedAt = Date.now(); thumbJobPaint(); render(); }
+  }
   async function fillThumbCache() {
     if (thumbFillRunning || !nativeAndroid || !window.SplitAppIDB?.listThumbKeys) return;
     const hydrate = window.SplitAppBackend?.hydrateThumbnails;
@@ -1277,7 +1467,7 @@
       await primeThumbUrls();
       // Every title without a saved poster, not only those whose record already carries a folder thumbnail path: many library
       // records have none, and those posters were otherwise looked up again on every draw.
-      const missing = items.filter(item => have.get(thumbKeyOf(item, false)) !== thumbSigOf(item) && !thumbFillTried.has(String(item.id)));
+      const missing = items.filter(item => !item.customCover && have.get(thumbKeyOf(item, false)) !== thumbSigOf(item) && !thumbFillTried.has(String(item.id)));
       for (let offset = 0; offset < missing.length; offset += 12) {
         // Background work: wait while the app is hidden and for idle moments, so taps and scrolling always win.
         while (document.hidden) await new Promise(resolve => setTimeout(resolve, 3000));
@@ -1943,7 +2133,10 @@
       event.preventDefault(); event.stopPropagation();
       const key = button.dataset.navIconPick, icon = button.dataset.icon;
       prefs.navIcons[key] = icon === "controller" && key === "dashboard" ? "controller" : safeLucideName(icon, prefs.navIcons[key]);
+      // Re-rendering rebuilds every carousel; remember each one's scroll so the user can keep browsing.
+      const saved = [...content.querySelectorAll(".icon-picker-carousel")].map(el => el.scrollLeft), top = window.scrollY;
       persist({ meta: true }); applyPreferences(); render();
+      requestAnimationFrame(() => { $$(".icon-picker-carousel").forEach((el, i) => { el.style.scrollSnapType = "none"; el.scrollLeft = saved[i] || 0; requestAnimationFrame(() => { el.style.scrollSnapType = ""; }); }); window.scrollTo(0, top); });
     }));
     content.querySelectorAll("[data-nav-icon-select]").forEach(select => select.addEventListener("change", event => {
       event.stopPropagation();
@@ -2874,7 +3067,11 @@
     if (requestId !== suggestionsRequest || page !== "discover" || (discoverQuery.trim() && discoverQuery === discoverSubmitted)) return;
     if (empty) empty.hidden = true;
     if (message && offline && cachedRecord) { message.textContent = `Showing saved suggestions from ${new Date(cachedRecord.fetchedAt).toLocaleDateString()}.`; setDiscoverStatusState("neutral"); }
-    const displaySections = await discoverShelfArt(sections, !offline);
+    // Fixed shelf order; shelves from other sources follow in their original order.
+    const shelfOrder = ["Popular on HowLongToBeat", "Latest on Xbox Game Pass", "On sale", "New on Steam", "Top sellers on Steam", "Popular free-to-play", "Coming soon"];
+    const orderedSections = (sections || []).map((section, index) => ({ section, index, rank: shelfOrder.indexOf(section.title) })).sort((a, b) => (a.rank < 0 ? 99 : a.rank) - (b.rank < 0 ? 99 : b.rank) || a.index - b.index).map(row => row.section);
+    orderedSections.warnings = sections?.warnings;
+    const displaySections = await discoverShelfArt(orderedSections, !offline);
     const flat = [];
     const html = displaySections.length ? `<div class="discover-catalog-sections">${displaySections.map(section => `<section class="discover-catalog-section"><h2>${esc(section.title)}</h2><div class="discover-catalog-grid">${section.items.map(result => {
       const index = flat.push(result) - 1;
@@ -3526,7 +3723,20 @@
     const key = state.tab === "charts" ? state.chart : steamSetKey();
     const have = state.tab === "charts" ? state[state.chart] : state.sets[key]?.rows;
     const stamp = state.tab === "charts" ? state.at : state.sets[key]?.at || 0;
-    if (have && !force && Date.now() - stamp < 10 * 60 * 1000) return;
+    const STEAM_TTL = 24 * 60 * 60 * 1000;
+    if (have && !force && Date.now() - stamp < STEAM_TTL) return;
+    // Sales, upcoming and charts are kept for a day on the device; a restart or pull-to-refresh decides whether to fetch again.
+    if (!have && !force) {
+      try {
+        const stored = await window.SplitAppIDB?.getMetaValue?.(`steam-page-v1:${key}`);
+        if (stored && Array.isArray(stored.rows) && Date.now() - Number(stored.at) < STEAM_TTL) {
+          if (state.tab === "charts") { Object.assign(state.names, stored.names || {}); Object.assign(state.images, stored.images || {}); state[state.chart] = stored.rows; state.at = stored.at; }
+          else state.sets[key] = { rows: stored.rows, at: stored.at };
+          if (page === "steam") render();
+          return;
+        }
+      } catch (_) {}
+    }
     if (!have && !force && state.error && Date.now() - state.at < 30000) return; // a failed load is not retried on every redraw
     if (!navigator.onLine || prefs.metadataMode === "offline") { if (!have && !state.error) { state.error = "Go online to load Steam data."; render(); } return; }
     state.loading = true; state.error = ""; render();
@@ -3551,6 +3761,7 @@
         }
         state[state.chart] = ranks.map(row => ({ id: row.appid, rank: row.rank, name: state.names[row.appid] || `App ${row.appid}`, image: state.images[row.appid] || "", now: Number(row.concurrent_in_game) || 0, peak: Number(row.peak_in_game) || 0, last: Number(row.last_week_rank) || 0 }));
         state.at = Date.now();
+        try { await window.SplitAppIDB?.setMetaValue?.(`steam-page-v1:${key}`, { at: state.at, rows: state[state.chart], names: state.names, images: state.images }); } catch (_) {}
       } else {
         let rows = [];
         if (state.tab === "sales") {
@@ -3564,6 +3775,7 @@
           [...soon.items, ...recent.items].forEach((item, order) => { const row = steamNormRow(item, order); if (row.id && row.name && row.date >= monthAgo && !seen.has(row.id)) { seen.add(row.id); rows.push(row); } });
         }
         state.sets[key] = { rows, at: Date.now() };
+        try { await window.SplitAppIDB?.setMetaValue?.(`steam-page-v1:${key}`, { at: state.sets[key].at, rows }); } catch (_) {}
       }
     } catch (error) { state.error = error?.message || "Could not load Steam data."; state.at = Date.now(); }
     finally { state.loading = false; if (page === "steam") render(); }
@@ -5681,6 +5893,11 @@
       return;
     }
     if (event.target.closest("[data-open-profile-menu]")) { showPopup($("#profile-options-dialog")); return; }
+    if (event.target.closest("[data-profile-refresh-thumbnails]")) { closePopup($("#profile-options-dialog"), { preserveHistory: true }); goto("thumbnails"); return; }
+    if (event.target.closest("[data-thumbs-start]")) { runThumbJob(); return; }
+    if (event.target.closest("[data-thumbs-pause]")) { thumbJob.paused = true; thumbJob.message = "Paused."; thumbJobPaint(); return; }
+    if (event.target.closest("[data-thumbs-resume]")) { thumbJob.paused = false; thumbJob.message = ""; thumbJobPaint(); return; }
+    if (event.target.closest("[data-thumbs-stop]")) { thumbJob.paused = false; thumbJob.stop = true; thumbJob.message = "Stopping…"; thumbJobPaint(); return; }
     if (event.target.closest("[data-profile-reorder-open]")) { closePopup($("#profile-options-dialog"), { preserveHistory: true }); showPopup($("#profile-reorder-dialog")); return; }
     if (event.target?.id === "profile-reorder-dialog" || event.target.closest("[data-profile-reorder-close]")) { closePopup($("#profile-reorder-dialog")); return; }
     const orderMove = event.target.closest("[data-order-move]");
@@ -6378,7 +6595,7 @@
     const useExtrasDefault = item?.status === "Completed" && item.completionTarget === "extrasHours";
     const targetKey = useExtrasDefault
       ? (["extrasHours", "mainHours", "completionistHours"].find(key => Number(facts[key]) > 0) || "")
-      : (["mainHours", "extrasHours", "completionistHours"].find(key => Number(facts[key]) > 0) || "");
+      : ((Number(item.goal) || 0) ? ["mainHours", "extrasHours", "completionistHours"] : ["extrasHours", "mainHours", "completionistHours"]).find(key => Number(facts[key]) > 0) || "";
     const hours = Number(facts[targetKey]) || 0;
     if (!hours) return false;
     const goal = Number(item.goal) || 0;
@@ -6386,6 +6603,8 @@
     const waitingForQuickSetup = useExtrasDefault && item.quickSetupPending;
     if (goal && !(item.goalAutoValue && goal === Number(item.goalAutoValue)) && !waitingForQuickSetup) return false;
     const changed = goal !== hours || (item.quickSetupCompleted && Number(item.progress) < hours);
+    // A new game with no goal starts on Main story + extras; the selected time-to-beat section is remembered so the details page and the status follow it.
+    if (!goal && !item.completionTarget) item.completionTarget = targetKey;
     item.goal = hours; item.goalAutoValue = hours;
     if (useExtrasDefault) {
       item.completionTargetHours = hours;
@@ -6654,8 +6873,30 @@
       if (event.target === dialog || event.target.closest("[data-cover-close]")) { closePopup(dialog); return; }
       const choice = event.target.closest("[data-cover-url]"), auto = event.target.closest("[data-cover-auto]");
       if (!choice && !auto) return;
-      if (choice) { item.customCover = choice.dataset.coverUrl; item.image = item.customCover; } else delete item.customCover;
-      item.updatedAt = Date.now(); persist({ ids: [item.id] }); closePopup(dialog); render(); toast(auto ? "Automatic cover restored." : "Cover updated.");
+      const finish = () => { item.updatedAt = Date.now(); persist({ ids: [item.id] }); closePopup(dialog); render(); toast(auto ? "Automatic cover restored." : "Cover updated."); };
+      if (!choice) {
+        // Automatic cover: back to the source's own poster, with a fresh thumbnail for lists and the details page.
+        const original = item.cachedDetails?.portraitImage || item.cachedDetails?.image || (item.customCover === item.image ? "" : item.image) || "";
+        delete item.customCover; if (original) item.image = original;
+        item.localPortraitData = item.localThumbnailData = "";
+        (async () => {
+          let src = "";
+          try {
+            const loaded = (await window.SplitAppBackend?.loadItemImages?.(item, { cacheOnly: true })) || {};
+            src = loaded[`imageUrl:${original}`] || loaded["cachedDetails.portraitImage"] || loaded["cachedDetails.image"] || "";
+            if (Object.keys(loaded).length) item.localImageData = { ...(item.localImageData || {}), ...loaded };
+          } catch (_) {}
+          if (src) { item.localPortraitData = item.localThumbnailData = src; await cacheThumbFromItem(item, src); }
+          else { try { await window.SplitAppIDB?.deleteThumbs?.([thumbKeyOf(item, false)]); } catch (_) {} }
+        })().catch(() => {}).finally(finish);
+        return;
+      }
+      item.customCover = choice.dataset.coverUrl; item.image = item.customCover;
+      { const chosen = choice.querySelector("img")?.currentSrc || choice.querySelector("img")?.src || ""; if (chosen) item.localImageData = { ...(item.localImageData || {}), [`imageUrl:${item.customCover}`]: chosen }; }
+      // The library poster is a saved thumbnail of the old cover. Drop it and save one made from the picture just chosen (already on
+      // this device), so the list and grid change straight away, also offline and after a restart.
+      item.localPortraitData = item.localThumbnailData = choice.querySelector("img")?.currentSrc || choice.querySelector("img")?.src || "";
+      cacheThumbFromItem(item, choice.querySelector("img")?.currentSrc || choice.querySelector("img")?.src || "").catch(() => {}).finally(finish);
     };
     showPopup(dialog);
     Promise.resolve(window.SplitAppBackend?.loadItemImages?.(item)).then(loaded => {
@@ -6765,7 +7006,9 @@
     const allowed = target => {
       const settingsSourcePage = page === "settings" && ["metadata-sources", "source-options", "custom-source"].includes(settingsGroup);
       const refreshable = ["games", "library", "statistics", "discover", "details", "steam"].includes(page) || settingsSourcePage;
-      return refreshable && !busy && window.scrollY <= 0 && !target.closest?.("input, textarea, select, button, a, label, dialog, [draggable=true], [role=button], [data-detail-image-src], .detail-carousel, .detail-gallery, .discover-rail, .ep-ratings-scroll, .season-pills, .detail-tabs");
+      // Steam sales, charts and upcoming are made of tappable cards and chips (buttons): a pull may start on any of them there.
+      const steamCard = page === "steam" && !target.closest?.("input, textarea, select, dialog");
+      return refreshable && !busy && window.scrollY <= 0 && (steamCard || !target.closest?.("input, textarea, select, button, a, label, dialog, [draggable=true], [role=button], [data-detail-image-src], .detail-carousel, .detail-gallery, .discover-rail, .ep-ratings-scroll, .season-pills, .detail-tabs"));
     };
     const handleTouchMove = event => move(event.touches[0].clientY, event);
     const begin = (y, target) => {

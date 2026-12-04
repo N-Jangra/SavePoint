@@ -2728,3 +2728,20 @@ body[data-page="steam"] .topbar{display:none}
 @keyframes steam-shimmer{to{background-position:-200% 0}}
 @media (prefers-reduced-motion:reduce){.steam-skeleton i{animation:none}}
 .steam-page .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.steam-pager{flex-wrap:nowrap;gap:8px}
+.steam-per-page{flex:0 0 auto;white-space:nowrap;gap:8px}
+.steam-pages{flex:1 1 auto;min-width:0;justify-content:space-between}
+.steam-pages>span,.steam-pg{white-space:nowrap}
+.steam-pages>span{padding:0 6px}
+.steam-pg{padding:0 8px}
+/* Artwork settings page: live status blocks */
+.art-status-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:2px 0 8px}
+.art-status-head strong{font-size:1rem}
+.art-status-head span{font-variant-numeric:tabular-nums;font-weight:700;color:var(--accent,#6355f8)}
+.art-progress{height:10px;border-radius:999px;background:color-mix(in srgb,var(--muted,#888) 22%,transparent);overflow:hidden;margin-bottom:10px}
+.art-progress>span{display:block;height:100%;border-radius:inherit;background:var(--accent,#6355f8);transition:width .35s ease}
+.art-progress.running>span{background-image:linear-gradient(90deg,transparent 0,rgba(255,255,255,.28) 50%,transparent 100%);background-size:60px 100%;background-repeat:no-repeat;animation:art-progress-sheen 1.4s linear infinite}
+@keyframes art-progress-sheen{from{background-position:-60px 0}to{background-position:calc(100% + 60px) 0}}
+.art-status .storage-note{margin:0 0 8px}
+.artwork-page .storage-action[disabled]{opacity:.5;pointer-events:none}
+@media (prefers-reduced-motion:reduce){.art-progress.running>span{animation:none}.art-progress>span{transition:none}}

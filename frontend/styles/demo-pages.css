@@ -68,14 +68,14 @@ body[data-page="discover"] .topbar { padding-top: calc(4px + env(safe-area-inset
 body[data-page="discover"] .discover-page:not(.settings-page) > .discover-heading { display: none; }
 
 /* Refresh status uses its in-page toolbar as the only header and keeps the report card content-sized. */
-body[data-page="sync"] .topbar { display: none; }
-body[data-page="sync"] .app-shell { max-width: 760px; padding-top: 0 !important; }
-body[data-page="sync"] #page-content { min-height: 0; margin: 0; padding-top: 0; }
-body[data-page="sync"] .sync-page { width: 100%; min-height: 0; align-content: start; gap: 12px; margin: 0 auto; padding: 0 0 16px; }
-body[data-page="sync"] .sync-page > .settings-subpage-heading { position: sticky; top: 0; display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); align-items: center; gap: 8px; min-height: 58px; margin: 0 calc(var(--gutter) * -1); padding: max(8px,env(safe-area-inset-top)) var(--gutter) 8px; border-bottom: 1px solid var(--line); background: color-mix(in srgb,var(--surface) 94%,transparent); }
-body[data-page="sync"] .sync-page > .settings-subpage-heading h1 { grid-column: 2; grid-row: 1; margin: 0; color: var(--legacy-text); font: 750 1.05rem/1.2 var(--font-heading,system-ui,sans-serif); letter-spacing: -.015em; white-space: nowrap; }
-body[data-page="sync"] .sync-page > .settings-subpage-heading .settings-back { grid-column: 1; grid-row: 1; align-self: center; margin: 0; padding: 7px 0; font-size: .8rem; white-space: nowrap; }
-body[data-page="sync"] .sync-page > .settings-subpage-heading .settings-back span { font-size: 1.1rem; vertical-align: -1px; }
+body[data-page="sync"] .topbar, body[data-page="thumbnails"] .topbar { display: none; }
+body[data-page="sync"] .app-shell, body[data-page="thumbnails"] .app-shell { max-width: 760px; padding-top: 0 !important; }
+body[data-page="sync"] #page-content, body[data-page="thumbnails"] #page-content { min-height: 0; margin: 0; padding-top: 0; }
+body[data-page="sync"] .sync-page, body[data-page="thumbnails"] .sync-page { width: 100%; min-height: 0; align-content: start; gap: 12px; margin: 0 auto; padding: 0 0 16px; }
+body[data-page="sync"] .sync-page > .settings-subpage-heading, body[data-page="thumbnails"] .sync-page > .settings-subpage-heading { position: sticky; top: 0; display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); align-items: center; gap: 8px; min-height: 58px; margin: 0 calc(var(--gutter) * -1); padding: max(8px,env(safe-area-inset-top)) var(--gutter) 8px; border-bottom: 1px solid var(--line); background: color-mix(in srgb,var(--surface) 94%,transparent); }
+body[data-page="sync"] .sync-page > .settings-subpage-heading h1, body[data-page="thumbnails"] .sync-page > .settings-subpage-heading h1 { grid-column: 2; grid-row: 1; margin: 0; color: var(--legacy-text); font: 750 1.05rem/1.2 var(--font-heading,system-ui,sans-serif); letter-spacing: -.015em; white-space: nowrap; }
+body[data-page="sync"] .sync-page > .settings-subpage-heading .settings-back, body[data-page="thumbnails"] .sync-page > .settings-subpage-heading .settings-back { grid-column: 1; grid-row: 1; align-self: center; margin: 0; padding: 7px 0; font-size: .8rem; white-space: nowrap; }
+body[data-page="sync"] .sync-page > .settings-subpage-heading .settings-back span, body[data-page="thumbnails"] .sync-page > .settings-subpage-heading .settings-back span { font-size: 1.1rem; vertical-align: -1px; }
 
  body[data-page="sync"] .sync-empty  { min-height: 0; }
 
@@ -1512,7 +1512,10 @@ body[data-sheet-anim="scale"] .profile-options-dialog[open] { animation: sp-pop 
 /* Edit profile: two-step library picker (title, then one of its pictures) */
 .profile-cover-hint { margin: 4px 2px 10px; color: var(--d-t2); font-size: 12px; line-height: 1.45; }
 .profile-pick-head { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
-.profile-pick-head strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile-cover-library, .profile-cover-block, .profile-avatar-editor, .profile-cover-setting { min-width: 0; max-width: 100%; }
+.profile-pick-head { min-width: 0; max-width: 100%; }
+.profile-pick-head .profile-cover-remove { flex: none; }
+.profile-pick-head strong { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .profile-pick-head .profile-cover-remove { display: inline-flex; align-items: center; gap: 4px; width: auto; margin: 0; }
 .profile-cover-library h4 { margin: 14px 2px 8px; color: var(--d-t2); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
 .profile-cover-library h4 small { opacity: .7; }
@@ -1547,3 +1550,16 @@ body[data-bar-style="underline"] .bottom-bar .nav-button.active::after { content
 /* Search placeholders keep the layout of the results that replace them (three-column grid for a single source). */
 body[data-page="discover"] .discover-all-results-grid.discover-catalog-loading { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 14px 10px; padding: 0 20px; overflow: visible; }
 body[data-page="discover"] .discover-search-loading > header > span { color: var(--d-t2); font: 600 11px var(--d-font); }
+
+/* Edit profile: a long game name or a wide picture row must never widen the page. */
+.profile-cover-page { grid-template-columns: minmax(0, 1fr); }
+.profile-cover-page .profile-pick-grid { min-width: 0; max-width: 100%; overflow-x: auto; }
+.profile-cover-page > .profile-cover-block { min-width: 0; width: 100%; max-width: min(760px, 100%); box-sizing: border-box; }
+
+/* Profile: less crowded hero and shelves. */
+.profile-page { gap: 30px; }
+.profile-shelf { gap: 14px; }
+.profile-section-heading { min-height: 34px; }
+.profile-identity { padding-bottom: 6px; }
+.profile-identity .profile-add-manual { min-height: 40px; margin: 0 0 12px auto; padding: 0 16px; font-size: 14px; }
+.profile-poster-title { bottom: 8px; padding: 22px 8px 9px; }
