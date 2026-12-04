@@ -93,3 +93,7 @@ The Sync page's Back button returns to the page it was opened from: Home or a ga
 - **Quick setup:** a game marked Completed in step 1 takes its Main story + extras hours (goal, progress and target) when the synced data arrives.
 - **Storage (`#settings/storage-details`):** Storage health follows Storage breakdown; an Image cache note and icons for the Artwork storage options were added.
 - **Profile cover and photo picker:** picking a game re-reads its saved artwork before listing pictures.
+
+## Thumbnails, Discover and goal updates (0.2.5)
+
+Profile ⋯ → Refresh thumbnails opens the Thumbnails page (Start, Pause, Resume, Stop) covering posters, linked sources, media, achievements, folder save and packs. Discover shelves follow a fixed order and are cached for a day. New games start with a Main story + extras goal. Edit profile and Add Game no longer overflow.

@@ -847,3 +847,8 @@ a.detail-back,
 a.detail-back:visited,
 a.detail-back:hover,
 a.detail-back:focus-visible { text-decoration: none !important; }
+/* Sync status: the action row must wrap inside the screen instead of widening the page */
+.sync-page, .sync-page > * { min-width:0; max-width:100%; }
+.sync-page .import-preview-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); justify-content:stretch; gap:9px; }
+.sync-page .import-preview-actions .button { min-width:0; width:100%; padding:0 10px; text-align:center; line-height:1.2; }
+.sync-page .import-preview-actions .button.primary { grid-column:1 / -1; }

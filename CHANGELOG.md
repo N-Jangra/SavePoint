@@ -2,6 +2,29 @@
 
 All notable changes are recorded here. The project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.2.5] — 2026-12-04
+
+### Added
+
+- Profile ⋯ → Refresh thumbnails opens a Thumbnails page that starts idle with a Start button; Pause, Resume and Stop control a run. It refreshes posters, then every game's linked sources (RAWG, Steam + SteamDB, HowLongToBeat, FreeToGame), saves screenshots, backdrops and RAWG achievement icons, writes each game's pictures to its folder as one art pack plus a poster file, and builds the packs. Each step has its own progress bar and an Activity log.
+- Discover shelves and the Steam charts, sales and upcoming lists are kept on the device for a day and refreshed on pull-to-refresh.
+- A new game with no goal starts on Main story + extras hours and remembers that time-to-beat choice; a game that already has a goal keeps it.
+
+### Changed
+
+- Discover shelves appear in a fixed order: Popular on HowLongToBeat, Latest on Xbox Game Pass, On sale, New on Steam, Top sellers on Steam, Popular free-to-play, Coming soon.
+- Artwork file names come from a hash of the picture's source URL, not its list position. Existing `.image-N` files are kept and keep working.
+- Every art pack append / migrate goes through one writer queue.
+- Profile: more space between sections and shelves, a larger Add manually button, and poster titles that no longer touch the progress bar.
+- Metadata Sync → Refresh status and the Thumbnails page use the same full-width top bar as Achievements.
+
+### Fixed
+
+- The Discover cache never saved: the database had no meta-value functions, so every visit fetched live. They were added, so the one-day cache works.
+- Changing a game's cover in Details updates its thumbnail on every page, and the Details page no longer goes blank offline. "Use automatic cover" restores the default cover everywhere.
+- Edit profile: a long game name no longer makes the page wider than the screen.
+- Add Game: the Playtime and Goal steppers no longer overlap or run past the card.
+
 ## [0.2.4] — 2026-12-03
 
 ### Added

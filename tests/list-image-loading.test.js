@@ -46,7 +46,7 @@ test("artwork storage settings: format and stored size reach the backend and the
   assert.match(app, /setArtworkMaxEdge\?\.\(prefs\.artworkMaxEdge\)/);
   assert.match(settings, /"artworkFormat", \["both\|Images and packs", "images\|Images only", "packs\|Packs only"\]/);
   assert.match(settings, /"artworkMaxEdge", \["500\|Standard \(500 px\)"/);
-  assert.match(backend, /if \(artworkFormat !== "packs" \|\| stem === "\.thumbnail"\) await plugin\.writeNestedBinaryFile/);
+  assert.match(backend, /if \(\(artworkFormat !== "packs" && !packArtwork\) \|\| stem === "\.thumbnail"\) await plugin\.writeNestedBinaryFile/);
   assert.match(backend, /plugin\.packAppend && artworkFormat !== "images"/);
   assert.match(backend, /artworkEdgeFor\(candidate\)/);
 });
@@ -58,7 +58,7 @@ test("the artwork folder check is read-only and reachable from Settings → Stor
   assert.ok(start > 0 && end > start);
   assert.match(check, /plugin\.listFiles/);
   assert.doesNotMatch(check, /deleteFile|writeNested|writeFile|packAppend|packMigrate|renameFolderFile/);
-  assert.match(read("pages/settings.js"), /action\("art-folder-scan"/);
+  assert.match(read("pages/settings.js"), /button\("art-folder-scan"/);
 });
 
 test("the SavePoint pack backfill is additive, has a Storage button and a one-time automatic run that waits for quiet", () => {
@@ -70,11 +70,11 @@ test("the SavePoint pack backfill is additive, has a Storage button and a one-ti
   assert.match(body, /artworkFormat !== "images"/);
   assert.doesNotMatch(body, /deleteFile|removeFile|deleteFolder/);
   assert.match(backend, /backfillArtPacks,\n\s+inspectArtworkFiles,/);
-  assert.match(read("pages/settings.js"), /action\("art-pack-backfill"/);
+  assert.match(read("pages/settings.js"), /button\("art-pack-backfill"/);
   assert.match(app, /action === "art-pack-backfill"/);
   assert.match(app, /scheduleAutoPackBackfill\(\);/);
   assert.match(app, /packBackfillSaved\(\)\?\.done && packBackfillSaved\(\)\?\.format === prefs\.artworkFormat/);
-  assert.match(app, /document\.hidden \|\| Date\.now\(\) - packBackfill\.lastInputAt < 2500 \|\| \(syncJob && !syncJob\.finished && !syncJob\.paused\)/);
+  assert.match(app, /document\.hidden \|\| \(auto && Date\.now\(\) - packBackfill\.lastInputAt < 2500\) \|\| \(auto && syncJob && !syncJob\.finished && !syncJob\.paused\)/);
 });
 
 test("the folder write delay adapts to how long the last write took", () => {
