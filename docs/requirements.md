@@ -34,3 +34,6 @@ The generated APK is at `android/app/build/outputs/apk/debug/app-debug.apk`. For
 
 Online discovery and remote details require network access. Provider credentials are configured in Settings → Metadata Sources. See [metadata](metadata.md) and [metadata analysis](metadata-analysis.md). Use the preview server rather than opening the HTML via `file://` when testing browser metadata searches.
 
+## Testing on a device (0.2.6)
+
+`npm test` runs without a device. `node scripts/device-sweep.js` (add `--offline`, or `--pkg <application id>`) needs a phone on adb with a debuggable build running.

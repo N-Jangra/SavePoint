@@ -10,18 +10,12 @@ The optional Android ARM64 Rust core provides a bounded cache for serialized det
 
 Captured from the original Android app (`com.cuemark.savepoint`). Device status and gesture bars are cropped from the images.
 
-<table>
-  <tr>
-    <td align="center" width="33%"><img src="example/home.png" alt="SavePoint Home" width="240"><br><sub><b>Home</b></sub></td>
-    <td align="center" width="33%"><img src="example/discover.png" alt="SavePoint Discover" width="240"><br><sub><b>Explore / Discover</b></sub></td>
-    <td align="center" width="33%"><img src="example/profile.png" alt="SavePoint Profile" width="240"><br><sub><b>Profile</b></sub></td>
-  </tr>
-  <tr>
-    <td align="center" width="33%"><img src="example/library.png" alt="SavePoint All games" width="240"><br><sub><b>All games library</b></sub></td>
-    <td align="center" width="33%"><img src="example/statistics.png" alt="SavePoint Statistics" width="240"><br><sub><b>Statistics (Profile → Stats)</b></sub></td>
-    <td align="center" width="33%"><img src="example/quick-setup.png" alt="SavePoint Quick setup" width="240"><br><sub><b>Quick setup</b></sub></td>
-  </tr>
-</table>
+<p align="center">
+  <picture>
+    <source media="(max-width: 767px)" srcset="example/screens-narrow.png">
+    <img src="example/screens-wide.png" alt="SavePoint screens: Home, Explore / Discover, Profile, All games library, Statistics (Profile → Stats), Quick setup" width="100%">
+  </picture>
+</p>
 
 ## Features
 
@@ -46,6 +40,15 @@ Captured from the original Android app (`com.cuemark.savepoint`). Device status 
 | Offline use | Keep library data locally and cache provider details/artwork where the selected platform and storage settings allow; if a list cover cannot load offline, the saved copy from the game's folder or IndexedDB is used. Video trailers stream when played and are not copied into the library folder. |
 
 - Imports and exports show a floating percentage button that reopens the import page (or an export sheet), plus Android notification progress.
+
+## New in 0.2.6
+
+- **App lock** and **release reminders** under Settings → Lock & reminders.
+- **Home-screen widget** with a status ring, games being played and a six-month chart. Resize it to see the chart.
+- **Franchises** on Profile, grouping related games.
+- **Check for updates** in the Profile ⋯ menu.
+
+Full list: [changelog](CHANGELOG.md).
 
 ## Metadata sources
 
@@ -124,9 +127,9 @@ cd android
 ./gradlew assembleDebug
 ```
 
-The debug APK is generated at `android/app/build/outputs/apk/debug/app-debug.apk`. For a signed release, run `python3 compile_apk.py` (add `--version 0.2.5` to set the version, or `--debug` for a debug APK); it writes `dist/savepoint-<version>-release.apk` and signs it when `android/keystore.properties` exists. More details: [requirements and build instructions](docs/requirements.md). In Rust cache modes, SavePoint keeps a bounded number of hydrated detail objects in JavaScript memory while retaining the open Details page. Rust refills happen after paint, small single-record Android reads can use the authenticated synchronous path, and multi-record frames are bounded. Rebuildable thumbnail and Discover artwork cache writes request relaxed IndexedDB durability when supported, while library rows, preferences, history and saved details retain default durability. The Device benchmark can optionally collect a bounded in-memory detail-read log and display native Rust cache counters. Results include p50/p95/max, a previous same-profile run comparison, the actual Rust read transport, battery state when available, and the synthetic cold detail-read flow.
+The debug APK is generated at `android/app/build/outputs/apk/debug/app-debug.apk`. For a signed release, run `python3 compile_apk.py` (add `--version 0.2.6` to set the version, or `--debug` for a debug APK); it writes `dist/savepoint-<version>-release.apk` and signs it when `android/keystore.properties` exists. More details: [requirements and build instructions](docs/requirements.md). In Rust cache modes, SavePoint keeps a bounded number of hydrated detail objects in JavaScript memory while retaining the open Details page. Rust refills happen after paint, small single-record Android reads can use the authenticated synchronous path, and multi-record frames are bounded. Rebuildable thumbnail and Discover artwork cache writes request relaxed IndexedDB durability when supported, while library rows, preferences, history and saved details retain default durability. The Device benchmark can optionally collect a bounded in-memory detail-read log and display native Rust cache counters. Results include p50/p95/max, a previous same-profile run comparison, the actual Rust read transport, battery state when available, and the synthetic cold detail-read flow.
 
-The current 0.2.5 APK output is `dist/savepoint-0.2.5-release.apk` (also generated at `android/app/build/outputs/apk/release/app-release.apk` by the signed Gradle release build).
+The current 0.2.6 APK output is `dist/savepoint-0.2.6-release.apk` (also generated at `android/app/build/outputs/apk/release/app-release.apk` by the signed Gradle release build).
 
 ## Repository layout
 
@@ -170,7 +173,7 @@ SavePoint/
 | Property | Value |
 |---|---|
 | Package | `savepoint` |
-| Version | `0.2.5` |
+| Version | `0.2.6` |
 | Capacitor / Android application ID | `com.cuemark.savepoint` |
 | Capacitor web directory | `frontend/` |
 | Browser state key | `splitapp_savepoint_v1` |
