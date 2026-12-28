@@ -54,7 +54,7 @@ body[data-page="dashboard"] .topbar h1 { background: none; color: var(--legacy-t
 
 .collection-overview > div { border-radius: 15px; box-shadow: var(--shadow); }
 .collection-overview > button { display: grid; gap: 4px; min-width: 0; padding: 13px 12px; border: 1px solid var(--line); border-radius: 15px; background: var(--surface); color: var(--legacy-text, #1d1d1f); text-align: left; box-shadow: var(--shadow); cursor: pointer; transition: border-color .16s ease, background .16s ease, transform .16s ease; }
-.collection-overview > button:active { transform: scale(.98); }
+
 .collection-overview > button[aria-pressed="true"] { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
 .collection-overview strong { font-variant-numeric: tabular-nums; }
 .collection-overview > button > strong { display:flex; align-items:center; justify-content:space-between; gap:8px; }
@@ -264,7 +264,7 @@ body[data-page="discover"] .discover-empty .button { min-height: 42px; margin-to
 .stats-overview-hero p, .stats-subpage-heading p { max-width: 44ch; margin: 0; color: var(--muted); font-size: .86rem; line-height: 1.5; }
 .stats-overview-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .stats-overview-tile { display: grid; justify-items: start; gap: 6px; min-width: 0; min-height: 105px; padding: 14px; border: 1px solid var(--line); border-radius: 17px; background: var(--surface); color: var(--legacy-text); text-align: left; box-shadow: var(--shadow); cursor: pointer; }
-.stats-overview-tile:active, .stats-destination:active { transform: scale(.985); }
+
 .stats-overview-tile > span { color: var(--muted); font-size: .72rem; font-weight: 650; }
 .stats-overview-tile > strong { overflow: hidden; max-width: 100%; font-size: 1.45rem; font-variant-numeric: tabular-nums; letter-spacing: -.04em; text-overflow: ellipsis; white-space: nowrap; }
 .stats-overview-tile > strong small { margin-left: 3px; color: var(--muted); font-size: .72rem; letter-spacing: 0; }
@@ -376,7 +376,7 @@ body[data-page="discover"] .discover-empty .button { min-height: 42px; margin-to
 .stats-quick-rate button { display: grid; place-items: center; min-width: 44px; min-height: 44px; padding: 0 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); color: #d97706; font-size: .78rem; font-weight: 700; transition: background .15s ease, border-color .15s ease, transform .15s ease; }
 .stats-quick-rate button:hover { border-color: color-mix(in srgb, #d97706 40%, var(--line)); }
 .stats-quick-rate button:focus-visible { outline: 3px solid color-mix(in srgb, #d97706 35%, transparent); outline-offset: 2px; }
-.stats-quick-rate button:active { transform: scale(.96); background: color-mix(in srgb, #d97706 18%, var(--surface)); }
+.stats-quick-rate button:active {  background: color-mix(in srgb, #d97706 18%, var(--surface)); }
 .stats-quick-rate-panel > .stats-empty-copy { margin-bottom: 3px; }
 .stats-time-panel { padding: 18px; overflow: hidden; }
 .stats-time-panel .stats-panel-heading { align-items: center; gap: 12px; margin-bottom: 0; }
@@ -998,7 +998,7 @@ body[data-icon-style="inline"] :is(.stats-destination-icon svg, .stats-activity-
 }
 .settings-detail-page .setting-reset-action svg { width: 16px; height: 16px; stroke-width: 1.8; }
 .settings-detail-page .setting-reset-action:hover { background: color-mix(in srgb, #dc3545 6%, var(--surface)); border-color: color-mix(in srgb, #dc3545 55%, var(--line)); }
-.settings-detail-page .setting-reset-action:active { transform: scale(.97); }
+
 .settings-detail-page .setting-reset-action:focus-visible { outline: 3px solid color-mix(in srgb, #dc3545 28%, transparent); outline-offset: 2px; }
 @media (max-width: 380px) {
   .settings-detail-page .setting-reset-card { gap: 12px; padding-inline: 14px; }
@@ -1344,7 +1344,7 @@ body[data-page="dashboard"] .topbar h1 { font-size:1.78rem; line-height:1.04; le
 .dashboard-filter-dialog .dashboard-view-grid { grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; }
 .dashboard-filter-dialog .dashboard-view-option { grid-template-columns:1fr; grid-template-rows:21px auto; justify-items:center; gap:4px; min-width:0; min-height:62px; padding:7px 4px; border:1px solid var(--line); border-radius:12px; background:var(--surface); color:var(--muted); font-size:.64rem; text-align:center; box-shadow:0 1px 3px rgb(15 23 42 / 6%); cursor:pointer; transition:background-color .16s ease,border-color .16s ease,box-shadow .16s ease,transform .16s ease; }
 .dashboard-filter-dialog .dashboard-view-option:hover { border-color:color-mix(in srgb,var(--accent) 40%,var(--line)); box-shadow:0 2px 6px rgb(15 23 42 / 9%); }
-.dashboard-filter-dialog .dashboard-view-option:active { transform:scale(.98); }
+
 .dashboard-filter-dialog .dashboard-view-option.active { border-color:var(--accent); background:var(--accent-soft); color:var(--accent-text,var(--accent)); box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 16%,transparent); }
 .dashboard-filter-dialog .dashboard-view-icon { display:grid; place-items:center; width:21px; height:21px; border-radius:7px; background:var(--surface-2); color:var(--muted); }
 .dashboard-filter-dialog .dashboard-view-option.active .dashboard-view-icon { background:var(--accent); color:var(--accent-foreground,#fff); }
@@ -1355,7 +1355,7 @@ body[data-page="dashboard"] .topbar h1 { font-size:1.78rem; line-height:1.04; le
 .dashboard-group-by > .ios-pills.segmented { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; padding:0; border-radius:0; background:transparent; }
 .dashboard-group-by > .ios-pills.segmented button.ios-pill { min-width:0; min-height:34px; padding:5px 3px; border:1px solid var(--line); border-radius:9px; background:var(--surface); color:var(--muted); font-size:.65rem; line-height:1.1; box-shadow:0 1px 3px rgb(15 23 42 / 5%); cursor:pointer; transition:background-color .16s ease,border-color .16s ease,box-shadow .16s ease,transform .16s ease; }
 .dashboard-group-by > .ios-pills.segmented button.ios-pill:hover { border-color:color-mix(in srgb,var(--accent) 40%,var(--line)); box-shadow:0 2px 6px rgb(15 23 42 / 9%); }
-.dashboard-group-by > .ios-pills.segmented button.ios-pill:active { transform:scale(.98); }
+
 .dashboard-group-by > .ios-pills.segmented button.ios-pill.active { border-color:var(--accent); background:var(--accent-soft); color:var(--accent-text,var(--accent)); box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 16%,transparent); }
 .dashboard-filter-dialog .choice-dialog-actions { gap:9px; padding:10px 14px max(12px,env(safe-area-inset-bottom)); }
 .dashboard-filter-dialog .choice-dialog-actions .button { min-height:44px; border-radius:13px; font-size:.78rem; }
@@ -1729,7 +1729,7 @@ body[data-page="dashboard"] .topbar h1 { font-size:1.78rem; line-height:1.04; le
 .home-collection-page .collection-status-pills > button[aria-pressed="true"] {
   border-color: var(--accent);
   background: var(--accent);
-  color:#fff;
+  color:var(--accent-foreground,#fff);
   -webkit-text-fill-color:#fff;
   box-shadow: 0 2px 7px color-mix(in srgb, var(--accent) 18%, transparent);
 }
@@ -1925,12 +1925,12 @@ body[data-page="sync"] .import-restore-empty a.button { text-decoration:none; }
 .stats-quick-rate-panel .stats-quick-rate button svg { width:24px; height:24px; }
 /* Pressing/hovering star N fills stars 1..N, like a normal star rating. */
 .stats-quick-rate-panel .stats-quick-rate button:is(:hover,:active) svg, .stats-quick-rate-panel .stats-quick-rate button:has(~ button:is(:hover,:active)) svg { fill:currentColor; }
-.stats-quick-rate-panel .stats-quick-rate button:active { transform:scale(.9); }
+
 /* "Show more" button */
 .stats-show-more { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height:46px; margin-top:12px; padding:0 16px; border:1px solid var(--line); border-radius:14px; background:var(--accent-soft); color:var(--accent-text,var(--accent)); font-weight:700; font-size:.84rem; cursor:pointer; }
 .stats-show-more small { padding:2px 8px; border-radius:99px; background:color-mix(in srgb,var(--accent) 14%,transparent); font-size:.7rem; font-weight:700; }
 .stats-show-more svg { width:18px; height:18px; }
-.stats-show-more:active { transform:scale(.98); }
+
 
 /* Rated games grouped by score */
 .stats-rating-group { border-bottom:1px solid var(--line); }
@@ -1967,7 +1967,7 @@ body[data-dashboard-view="compact-grid"] .dashboard-card .item-copy h3 { font-si
 /* Stats action buttons: full width, soft accent, easy to tap. */
 .stats-activity-feed > .button { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height:46px; margin-top:12px; padding:0 16px; border:1px solid var(--line); border-radius:14px; background:var(--accent-soft); color:var(--accent-text,var(--accent)); font-size:.84rem; font-weight:700; }
 
-.stats-activity-feed > .button:active { transform:scale(.98); }
+
 
 /* 0.1.2: whole cards open details */
 .item-card[data-item] {cursor:pointer;-webkit-tap-highlight-color:transparent}
@@ -1981,7 +1981,7 @@ body[data-dashboard-view="compact-grid"] .dashboard-card .item-copy h3 { font-si
 
 /* 0.1.2: Steam buy/play button is a link — no underline, centred label, never wraps */
 .ios-buy a.button,.ios-buy a.button:hover,.ios-buy a.button:visited{display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;white-space:nowrap;color:#fff;border:0;box-shadow:0 6px 14px -6px color-mix(in srgb,var(--accent) 70%,transparent)}
-.ios-buy a.button:active{transform:scale(.96)}
+
 @media (max-width:420px){.ios-buy{flex-wrap:wrap}.ios-buy-copy{flex:1 1 100%}.ios-buy strong{margin-right:auto}}
 body[data-page="dashboard"] .dashboard-status-group > .item-list > .dashboard-card .status-pill[data-status="upcoming"] {background:color-mix(in srgb,var(--status-color-upcoming) 14%,var(--surface));color:color-mix(in srgb,var(--status-color-upcoming) 74%,var(--legacy-text))}
 
@@ -2211,7 +2211,7 @@ html[data-nativeandroid=true] #page-content.page-route-enter .item-card,html[dat
 /* 0.1.2+: Share on group headers is a proper labelled button */
 .group-share-btn{display:inline-flex !important;align-items:center;justify-content:center;gap:7px;width:auto !important;height:38px !important;min-width:88px;padding:0 14px !important;border:1px solid color-mix(in srgb,var(--accent) 35%,var(--line)) !important;border-radius:12px !important;background:color-mix(in srgb,var(--accent) 12%,var(--surface)) !important;color:var(--accent-text,var(--accent)) !important;font:700 .82rem var(--font-family);letter-spacing:0;text-transform:none;box-shadow:0 1px 2px color-mix(in srgb,#000 8%,transparent)}
 .group-share-btn svg{width:17px;height:17px}
-.group-share-btn:active{transform:scale(.96);background:color-mix(in srgb,var(--accent) 20%,var(--surface)) !important}
+.group-share-btn:active{background:color-mix(in srgb,var(--accent) 20%,var(--surface)) !important}
 body[data-icon-style=inline] .group-share-btn{border:1px solid color-mix(in srgb,var(--accent) 35%,var(--line)) !important;background:color-mix(in srgb,var(--accent) 12%,var(--surface)) !important}
 
 /* 0.1.2+: compact, quiet Share button that sits level with the group title */
@@ -2318,7 +2318,7 @@ body .group-share-btn,body[data-icon-style=inline] .group-share-btn{border:1px s
 
 /* Achievement detail: share is an icon in the top bar. */
 .ach-share-icon{display:grid;place-items:center;flex:none;width:38px;height:38px;padding:0;border:1px solid var(--line,#ffffff22);border-radius:50%;background:var(--surface-2,#ffffff12);color:inherit;cursor:pointer}
-.ach-share-icon:active{transform:scale(.94)}
+
 .ach-share-icon svg{width:18px;height:18px}
 
 .transfer-fab{bottom:calc(158px + env(safe-area-inset-bottom));border:0;cursor:pointer}
@@ -2430,11 +2430,11 @@ video.ss-media, img.ss-media { border-radius:var(--ss-radius,0); }
 .ss-fab-btn.is-primary { background:var(--accent); border-color:var(--accent); color:var(--accent-foreground,#fff); }
 .ss-fab-btn:disabled { background:var(--surface-2); border-color:var(--line); color:var(--muted); box-shadow:none; cursor:not-allowed; }
 .ss-fab-btn[hidden] { display:none; }
-.ss-fab-btn:active:not(:disabled) { transform:scale(.92); }
+
 .ss-page { padding-bottom:84px; }
 
 /* Add / Edit game: the header spans the full width and Cancel / Save Game sit flush at the bottom (the bottom bar is hidden on this page) */
-body[data-page="add"] .add-entry-page > .add-entry-heading { position:sticky; top:0; z-index:30; width:calc(100% + 28px + var(--gutter,16px) * 2) !important; max-width:none !important; margin:-12px calc(-14px - var(--gutter,16px)) 0 !important; border-radius:0; }
+body[data-page="add"] .add-entry-page > .add-entry-heading { position:sticky; top:0; z-index:30; width:calc(100% + var(--gutter,16px) * 2) !important; max-width:none !important; margin:-12px calc(var(--gutter,16px) * -1) 0 !important; border-radius:0; }
 body[data-page="add"] .add-entry-footer { position:fixed !important; left:0 !important; right:0 !important; bottom:0 !important; width:auto !important; max-width:none !important; margin:0 !important; padding:12px 14px calc(12px + env(safe-area-inset-bottom)) !important; border:0 !important; border-top:1px solid var(--line) !important; border-radius:0 !important; background:var(--surface) !important; backdrop-filter:none !important; box-shadow:0 -10px 18px -12px rgba(0,0,0,.4) !important; z-index:40; }
 body[data-page="add"] .add-entry-page { padding-bottom:calc(96px + env(safe-area-inset-bottom)); }
 
@@ -2477,7 +2477,7 @@ body[data-page="add"] .add-entry-page { padding-bottom:calc(96px + env(safe-area
 .pb-drawer summary::-webkit-details-marker{display:none}.pb-drawer summary::after{content:"+";font-size:17px}.pb-drawer[open] summary::after{content:"−";color:var(--accent-text,var(--accent))}
 .pb-drawer p{margin:10px 0 0;padding-top:10px;border-top:1px solid var(--line);color:var(--muted);font-size:12.5px;line-height:1.55}
 .pb-cta{position:sticky;bottom:calc(84px + env(safe-area-inset-bottom));z-index:3;padding-top:6px}
-.pb-run{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;border:0;border-radius:14px;background:var(--accent);color:#fff;font-size:15px;font-weight:600;cursor:pointer;box-shadow:0 6px 24px color-mix(in srgb,var(--accent) 35%,transparent)}
+.pb-run{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;border:0;border-radius:14px;background:var(--accent);color:var(--accent-foreground,#fff);font-size:15px;font-weight:600;cursor:pointer;box-shadow:0 6px 24px color-mix(in srgb,var(--accent) 35%,transparent)}
 .pb-run:disabled{opacity:.6}.pb-run svg{width:18px;height:18px}
 .pb-muted{color:var(--muted)}
 .pb-run-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:10px}.pb-run-top h2{font-size:16px}.pb-run-date{color:var(--muted);font:11.5px ui-monospace,monospace}
@@ -2564,7 +2564,7 @@ body.select-mode .library-grid:not(.is-list) .library-select-card:not(.is-select
 body.select-mode[data-page="library"] .select-bar{left:12px;right:12px;gap:8px;padding:8px 10px;justify-content:space-between;border-radius:20px;overflow:visible}
 body.select-mode[data-page="library"] .select-bar .select-count{flex:1 1 auto;font-size:.95rem;padding-left:6px}
 body.select-mode[data-page="library"] .select-bar button{min-width:46px;min-height:46px!important;border-radius:14px}
-body.select-mode[data-page="library"] .select-bar button[data-select-act="done"]{background:var(--accent);border-color:var(--accent);color:#fff}
+body.select-mode[data-page="library"] .select-bar button[data-select-act="done"]{background:var(--accent);border-color:var(--accent);color:var(--accent-foreground,#fff)}
 
 /* Details progress bar: simple solid accent fill instead of a gradient */
 body[data-page="details"] :is(.detail-progress-card .progress-line span,.progress-line span,.pc-bar-track span,.progress-console [class*="bar"] span,.progress-console [class*="fill"]){background:var(--accent)!important;background-image:none!important}
@@ -2622,7 +2622,7 @@ body[data-page="statistics"] .stats-time-summary .profile-time-values{border-top
 
 /* Experimental Steam sales and charts page */
 .steam-page{--sp-accent:var(--accent,#7c5cff);--sp-line:var(--line,rgba(255,255,255,.08));--sp-surface:var(--surface,#131318);--sp-muted:var(--muted,#9898a6);display:grid;gap:10px;align-content:start;padding-bottom:24px}
-.steam-header{position:sticky;top:0;z-index:5;display:grid;gap:8px;margin:0 -2px;padding-bottom:4px;background:var(--bg,#09090c);border-bottom:1px solid var(--sp-line)}
+.steam-header{position:sticky;top:0;z-index:5;display:grid;gap:8px;margin:0 -2px;padding-bottom:4px;background:var(--surface);border-bottom:1px solid var(--sp-line)}
 .steam-tabs{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;border-bottom:1px solid var(--sp-line)}
 .steam-tab{position:relative;padding:15px 4px;border:0;background:none;color:var(--sp-muted);font-size:12px;font-weight:700;letter-spacing:.08em}
 .steam-tab.active{color:inherit}
@@ -2641,7 +2641,7 @@ body[data-page="statistics"] .stats-time-summary .profile-time-values{border-top
 .steam-meta strong{color:inherit;font-weight:600}
 .steam-list{display:grid;gap:10px}
 .steam-card{display:flex;align-items:center;gap:12px;width:100%;padding:10px;border:1px solid var(--sp-line);border-radius:16px;background:var(--sp-surface);color:inherit;text-align:left}
-.steam-card:active{transform:scale(.99);border-color:var(--sp-accent)}
+.steam-card:active{border-color:var(--sp-accent)}
 .steam-thumb{flex:none;width:92px;height:46px;border-radius:10px;background:var(--surface-2,#1b1b22);overflow:hidden}
 .steam-thumb img{display:block;width:100%;height:100%;object-fit:cover}
 .steam-info{display:grid;gap:4px;flex:1;min-width:0}
@@ -2745,3 +2745,15 @@ body[data-page="steam"] .topbar{display:none}
 .art-status .storage-note{margin:0 0 8px}
 .artwork-page .storage-action[disabled]{opacity:.5;pointer-events:none}
 @media (prefers-reduced-motion:reduce){.art-progress.running>span{animation:none}.art-progress>span{transition:none}}
+
+/* Low-end phones: solid sticky headers, because blurring behind them costs scroll frames. */
+html[data-lowend=true] body[data-page="dashboard"] .topbar,
+html[data-lowend=true] body[data-page="explore"] .explore-heading,
+html[data-lowend=true] body .detail-page-heading,
+html[data-lowend=true] body .settings-subpage-heading{-webkit-backdrop-filter:none !important;backdrop-filter:none !important;background:var(--surface) !important}
+html[data-lowend=true] body[data-page="statistics"] .stats-overview > .analytics-page-heading,
+html[data-lowend=true] body[data-page="statistics"] .stats-subpage > .analytics-page-heading{-webkit-backdrop-filter:none !important;backdrop-filter:none !important;background:var(--surface) !important}
+
+/* Franchise groups on the profile. */
+.franchise-name { margin:10px 16px 6px; font-size:.86rem; }
+.franchise-name small { font-weight:500; color:var(--muted); margin-left:6px; }

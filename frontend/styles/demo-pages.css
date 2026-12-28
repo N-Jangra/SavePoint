@@ -3,7 +3,7 @@
 
 /* ── tokens (dark OLED default, daylight under data-theme="light") ───────── */
 body {
-  --d-font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --d-font: var(--font-family, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
   --d-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   --d-bg: #090A0F; --d-surface: #11131C; --d-elev: #171A26;
   --d-glass: rgba(11,13,20,.88); --d-pill: rgba(255,255,255,.06);
@@ -392,7 +392,7 @@ body[data-page="discover"] .discover-catalog-artwork { position: relative; width
 body[data-page="discover"] .discover-catalog-artwork .discover-catalog-poster { width: 100%; height: 100%; }
 body[data-page="discover"] .discover-catalog-artwork .discover-catalog-add { position: absolute; z-index: 3; top: 8px; right: 8px; display: grid; place-items: center; width: 27px; min-width: 27px; height: 27px; min-height: 27px; margin: 0; padding: 0; border: 2px solid var(--d-gold); border-radius: 5px; background: rgba(8,10,14,.82); color: var(--d-gold); box-shadow: 0 2px 8px rgba(0,0,0,.38); cursor: pointer; -webkit-tap-highlight-color: transparent; }
 body[data-page="discover"] .discover-catalog-artwork .discover-catalog-add span { display: block; margin-top: -2px; font: 700 21px/1 var(--d-font); }
-body[data-page="discover"] .discover-catalog-artwork .discover-catalog-add:active { transform: scale(.92); }
+
 body[data-page="discover"] .discover-catalog-artwork .discover-catalog-add.is-saved,
 body[data-page="discover"] .discover-catalog-artwork .discover-catalog-add:disabled { border-color: var(--d-gold); background: var(--d-gold); color: var(--d-gold-fg); opacity: 1; cursor: default; }
 body[data-page="discover"] .discover-catalog-artwork .discover-catalog-add.is-saved span { font-size: 17px; font-weight: 900; }
@@ -531,7 +531,7 @@ body[data-theme="light"] .profile-identity h2 { color: #fff; }
 .profile-options-dialog nav a { min-height: 54px; gap: 13px; padding: 0 12px; border: 1px solid transparent; border-radius: 14px; font-size: 14px; transition: background .16s ease,border-color .16s ease,transform .16s ease; }
 .profile-options-dialog nav a:last-child { border-bottom: 1px solid transparent; }
 .profile-options-dialog nav a:hover,.profile-options-dialog nav a:focus-visible { border-color: var(--d-line2); background: var(--d-elev); outline: none; }
-.profile-options-dialog nav a:active { transform: scale(.99); }
+
 .profile-options-dialog nav a svg { box-sizing: border-box; flex: none; width: 19px; height: 19px; padding: 0; border-radius: 0; background: transparent; color: var(--d-gold); }
 .profile-filter-dialog { border-radius: 24px 24px 16px 16px; box-shadow: 0 22px 70px #0009; }
 .profile-filter-dialog .choice-dialog-grabber { width: 38px; height: 4px; border-radius: 99px; background: var(--d-t2); opacity: .55; }
@@ -757,7 +757,7 @@ body[data-page="statistics"] .stats-overview > .analytics-page-heading > strong 
 /* Statistics overview: TV Time–style palette (black cards on charcoal, grey bars, white accents). */
 body[data-page="statistics"]:has(.stats-overview), body[data-page="statistics"]:has(.stats-overview) .app-shell { background: #000; }
 body[data-page="statistics"] .stats-overview { --d-surface: #101010; --d-elev: #1a1a1a; --d-line: #2e2e2e; --d-line2: #2e2e2e; --d-t1: #f7f7f7; --d-t2: #aaa; --d-t3: #8a8a8a; --d-shadow: none; }
-body[data-page="statistics"] .stats-overview .stats-media-tabs { border: 0; border-bottom: 1px solid #454545; border-radius: 0; background: #101010; height: 54px; margin: 0 -22px; }
+body[data-page="statistics"] .stats-overview .stats-media-tabs { border: 0; border-bottom: 1px solid #454545; border-radius: 0; background: #101010; height: 54px; margin: 0 calc(var(--gutter, 16px) * -1); }
 body[data-page="statistics"] .stats-overview .stats-media-tabs button { color: #aaa; font-size: 15px; letter-spacing: .06em; }
 body[data-page="statistics"] .stats-overview .stats-media-tabs button.active { color: var(--accent-text,var(--accent)); }
 body[data-page="statistics"] .stats-overview .stats-media-tabs button.active::after { height: 4px; background: var(--accent); }
@@ -778,7 +778,7 @@ body[data-page="statistics"] .stats-subpage { --d-surface: #101010; --d-elev: #1
   --surface: #101010; --surface-2: #1a1a1a; --line: rgba(255,255,255,.12); --muted: #a1a1aa; --legacy-text: #f8fafc; padding: 0; }
 body[data-page="statistics"] .stats-subpage > .analytics-page-heading > strong { display: none; }
 body[data-page="statistics"] .stats-subpage > .analytics-page-heading .detail-back { color: var(--accent-text,var(--accent)); }
-body[data-page="statistics"] .stats-subpage .stats-media-tabs { margin: 0 -22px; border: 0; border-bottom: 1px solid #454545; border-radius: 0; background: #101010; height: 54px; position: static; }
+body[data-page="statistics"] .stats-subpage .stats-media-tabs { margin: 0 calc(var(--gutter, 16px) * -1); border: 0; border-bottom: 1px solid #454545; border-radius: 0; background: #101010; height: 54px; position: static; }
 body[data-page="statistics"] .stats-subpage .stats-media-tabs button { color: #aaa; font-size: 15px; letter-spacing: .06em; }
 body[data-page="statistics"] .stats-subpage .stats-media-tabs button.active { color: var(--accent-text,var(--accent)); }
 body[data-page="statistics"] .stats-subpage .stats-media-tabs button.active::after { height: 4px; background: var(--accent); }
@@ -1416,8 +1416,8 @@ body[data-discover-view="list"][data-page="discover"] .discover-catalog-add { po
 body[data-page="setup"] .app-shell { padding-bottom: 0 !important; }
 
 /* Profile options: compact bottom sheet, plain rows with hairline dividers */
-body .profile-options-dialog { width: 100%; max-width: 520px; max-height: none; padding: 0 0 calc(10px + env(safe-area-inset-bottom)); border: 0; border-radius: 16px 16px 0 0; overflow: hidden; }
-body .profile-options-dialog::before, body .profile-options-dialog > header { display: none; }
+body .profile-options-dialog { width: 100%; max-width: 520px; max-height: 85dvh; padding: 0 0 calc(10px + env(safe-area-inset-bottom)); border: 0; border-radius: 16px 16px 0 0; overflow-x: hidden; overflow-y: auto; }
+body .profile-options-dialog::before, body #profile-options-dialog > header { display: none; }
 body .profile-options-dialog nav { gap: 0; padding: 0; }
 body .profile-options-dialog nav a { min-height: 54px; padding: 0 20px; gap: 16px; border: 0; border-bottom: 1px solid var(--d-line2); border-radius: 0; font-size: 15px; font-weight: 600; }
 body .profile-options-dialog nav a:last-child { border-bottom: 0; }
