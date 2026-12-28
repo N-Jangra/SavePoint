@@ -97,3 +97,10 @@ The Sync page's Back button returns to the page it was opened from: Home or a ga
 ## Thumbnails, Discover and goal updates (0.2.5)
 
 Profile ⋯ → Refresh thumbnails opens the Thumbnails page (Start, Pause, Resume, Stop) covering posters, linked sources, media, achievements, folder save and packs. Discover shelves follow a fixed order and are cached for a day. New games start with a Main story + extras goal. Edit profile and Add Game no longer overflow.
+
+## Lock, reminders, widget and franchises (0.2.6)
+
+- **Settings → Lock & reminders** has two switches. Turning App lock on or off asks for the fingerprint or screen lock first. Release reminders asks for notification permission.
+- **Widget:** add it from the home screen's widget list. It shows the status ring, up to four games being played and, when tall enough, titles added per month. It updates while the app is used; tapping it opens the app.
+- **Franchises:** type a name in Franchise or series on Add / Edit, or fetch details again to take it from IGDB. Profile → Franchises lists each group in release order with a completed count.
+- **Check for updates:** Profile ⋯ → last item.

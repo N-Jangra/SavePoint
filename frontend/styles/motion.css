@@ -5,7 +5,7 @@
 /* ---- Page transitions (direction aware) ---- */
 @keyframes sp-in-fwd{from{opacity:0;transform:translate3d(0,6px,0)}to{opacity:1;transform:none}}
 @keyframes sp-in-back{from{opacity:0;transform:translate3d(0,6px,0)}to{opacity:1;transform:none}}
-@keyframes sp-rise{from{opacity:0;transform:translate3d(0,6px,0)}to{opacity:1;transform:none}}
+@keyframes sp-rise{from{opacity:0;transform:translate3d(0,16px,0)}to{opacity:1;transform:none}}
 @keyframes sp-sheet-up{from{transform:translate3d(0,100%,0)}to{transform:none}}
 @keyframes sp-pop{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
 @keyframes sp-fade{from{opacity:0}to{opacity:1}}
@@ -26,13 +26,11 @@ dialog::backdrop{animation:sp-fade calc(var(--speed,180ms) * 1.4) ease both}
 /* ---- Micro-interactions ---- */
 
 .button,.ios-pill,.icon-button,.nav-button,.sidebar-nav-button,.card-menu-button,.icon-picker-option,.entry-status-option{transition:transform calc(var(--speed,180ms) * .7) var(--ease-out),background-color var(--speed,180ms) ease,color var(--speed,180ms) ease,box-shadow var(--speed,180ms) ease}
-.button:active,.ios-pill:active,.icon-button:active,.nav-button:active,.sidebar-nav-button:active,.card-menu-button:active,.entry-status-option:active {transform:scale(.95)}
 .item-card{transition:transform calc(var(--speed,180ms) * .7) var(--ease-out)}
 .dashboard-card-enter{animation:sp-dashboard-enter 360ms cubic-bezier(.2,.75,.25,1) both;animation-delay:calc(var(--dashboard-enter-order,0) * 34ms);will-change:opacity,transform}
 @keyframes sp-dashboard-enter{from{opacity:0;transform:translate3d(0,12px,0) scale(.99)}to{opacity:1;transform:translate3d(0,0,0) scale(1)}}
 @media(prefers-reduced-motion:reduce){.dashboard-card-enter{animation:none;will-change:auto}}
 body[data-reduce-motion=true] .dashboard-card-enter{animation:none;will-change:auto}
-.item-card:active{transform:scale(.985)}
 .nav-button.active .nav-icon{animation:sp-fab calc(var(--speed,180ms) * 1.6) var(--ease-spring) both}
 .progress-line span {transition:width calc(var(--speed,180ms) * 2.4) var(--ease-out)}
 .toast{transition:transform calc(var(--speed,180ms) * 1.4) var(--ease-spring),opacity var(--speed,180ms) ease}
@@ -49,7 +47,6 @@ body[data-reduce-motion=true] .dashboard-card-enter{animation:none;will-change:a
 }
 
 /* ---- Low-memory devices: drop blur/shadows, shorten everything ---- */
-html[data-lowend=true]{--speed:min(var(--speed,180ms),120ms)}
 html[data-lowend=true] *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 html[data-lowend=true] .item-card,html[data-lowend=true] .ios-card,html[data-lowend=true] .detail-section,html[data-lowend=true] .detail-hero{box-shadow:none!important}
 html[data-lowend=true] .topbar,html[data-lowend=true] .bottom-bar,html[data-lowend=true] .detail-page-heading,html[data-lowend=true] .add-entry-heading,html[data-lowend=true] .choice-dialog-header,html[data-lowend=true] .app-sidebar{background:var(--surface)!important}
@@ -59,15 +56,25 @@ html[data-lowend=true] .ios-hero-bg::after{backdrop-filter:none}
 
 /* ---- Reduce motion / Animation speed Off ---- */
 body[data-reduced-motion=true] *,body[data-reduced-motion=true] *::before,body[data-reduced-motion=true] *::after,
-body[data-reduced-motion=true] dialog::backdrop{animation-duration:.001ms!important;animation-delay:0s!important;transition-duration:.001ms!important}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after,dialog::backdrop{animation-duration:.001ms!important;animation-delay:0s!important;transition-duration:.001ms!important;scroll-behavior:auto!important}}
+body[data-reduced-motion=true] dialog::backdrop{animation-duration:.001ms!important;animation-iteration-count:1!important;animation-delay:0s!important;transition-duration:.001ms!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after,dialog::backdrop{animation-duration:.001ms!important;animation-iteration-count:1!important;animation-delay:0s!important;transition-duration:.001ms!important;scroll-behavior:auto!important}}
 
 /* ---- Settings → Animations: style choices (body data-* set by applyPreferences) ---- */
 @keyframes sp-zoom{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}
+/* Scale and flip around what is on screen, not the middle of a very tall page. */
+#page-content.page-route-enter{transform-origin:50% 40vh}
 @keyframes sp-flip{from{opacity:0;transform:perspective(900px) rotateY(-14deg) translate3d(12px,0,0)}to{opacity:1;transform:none}}
+/* Slide follows the direction of travel; Soft fade settles in from below going forward and from slightly above on Back. */
+@keyframes sp-slide-fwd{from{opacity:0;transform:translate3d(36px,0,0)}to{opacity:1;transform:none}}
+@keyframes sp-slide-back{from{opacity:0;transform:translate3d(-36px,0,0)}to{opacity:1;transform:none}}
+@keyframes sp-settle{from{opacity:0;transform:scale(1.02)}to{opacity:1;transform:none}}
+body[data-nav-dir] #page-content.page-route-enter{animation-duration:calc(var(--speed,180ms) * 1.5);animation-timing-function:cubic-bezier(.2,.8,.2,1)}
+body[data-page-anim=slide][data-nav-dir=forward] #page-content.page-route-enter{animation-name:sp-slide-fwd}
+body[data-page-anim=slide][data-nav-dir=back] #page-content.page-route-enter{animation-name:sp-slide-back}
 body[data-page-anim=fade][data-nav-dir] #page-content.page-route-enter{animation-name:sp-fade}
 body[data-page-anim=zoom][data-nav-dir] #page-content.page-route-enter{animation-name:sp-zoom}
 body[data-page-anim=rise][data-nav-dir] #page-content.page-route-enter{animation-name:sp-rise}
+body[data-page-anim=rise][data-nav-dir=back] #page-content.page-route-enter{animation-name:sp-settle}
 body[data-page-anim=flip][data-nav-dir] #page-content.page-route-enter{animation-name:sp-flip}
 body[data-page-anim=none][data-nav-dir] #page-content.page-route-enter{animation:none}
 body[data-card-anim=fade] #page-content.page-route-enter :is(.item-card,.discover-card,.settings-section):nth-child(-n+6){animation-name:sp-fade}
@@ -78,8 +85,6 @@ body[data-stagger=false] #page-content.page-route-enter :is(.item-card,.discover
 body[data-sheet-anim=pop] .choice-dialog[open],body[data-sheet-anim=pop] dialog.ios-action-sheet[open]{animation-name:sp-pop}
 body[data-sheet-anim=fade] .choice-dialog[open],body[data-sheet-anim=fade] dialog.ios-action-sheet[open]{animation-name:sp-fade}
 body[data-sheet-anim=slide] .choice-dialog[open],body[data-sheet-anim=slide] dialog.ios-action-sheet[open]{animation-name:sp-sheet-up}
-body[data-press=soft] :is(.button,.ios-pill,.icon-button,.nav-button,.sidebar-nav-button,.floating-add-button,.card-menu-button,.entry-status-option):active{transform:scale(.98)}
-body[data-press=none] :is(.button,.ios-pill,.icon-button,.nav-button,.sidebar-nav-button,.floating-add-button,.card-menu-button,.entry-status-option):active,body[data-press=none] .item-card:active{transform:none}
 @media(hover:hover){body[data-hover-lift=true] :is(.item-card,.discover-card,.detail-carousel-card){transition:transform calc(var(--speed,180ms) * .9) var(--ease-out),box-shadow calc(var(--speed,180ms) * .9) var(--ease-out)}
 body[data-hover-lift=true] :is(.item-card,.discover-card):hover{transform:translate3d(0,-4px,0);box-shadow:0 12px 24px -10px #0004}
 body[data-hover-lift=true] .detail-carousel-card:hover{transform:translate3d(0,-3px,0)}}
@@ -104,10 +109,8 @@ dialog,.setting-picker-list,.import-preview-list ul{overscroll-behavior:contain}
 
 /* Mid/low tiers (all Android WebViews by default): cheaper page and sheet transitions. */
 html[data-lowend=true] dialog::backdrop{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
-html[data-lowend=true] body[data-nav-dir] #page-content.page-route-enter{animation-name:sp-fade;animation-duration:110ms}
 html[data-lowend=true] .sync-fab::after,html[data-lowend=true] .sync-fab{animation:none!important}
 html[data-lowend=true] .progress-line span,html[data-lowend=true] .import-progress-track span {transition:none}
-html[data-lowend=true] .item-card{transition:none}
 html[data-lowend=true] .choice-dialog[open],html[data-lowend=true] dialog.ios-action-sheet[open]{animation-duration:150ms}
 /* Weakest tier: no decorative motion at all, and no off-screen paint work. */
 html[data-perf=low] #page-content.page-route-enter{animation:none!important}

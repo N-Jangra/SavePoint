@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <!-- Only the app's own scripts may load. Inline handlers are still used by the pages, hence 'unsafe-inline'. -->
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-9w4AzuBvIJPM2OWJSP58mwuUqTxfGMCx4aii49rEy+A=' file:; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#02080d">
   <link rel="icon" href="icons/controller.svg" type="image/svg+xml">
@@ -32,6 +34,7 @@
   <link rel="stylesheet" href="styles/details.css">
   <link rel="stylesheet" href="styles/ios-ui.css">
   <link rel="stylesheet" href="styles/motion.css">
+  <link rel="stylesheet" href="styles/skeleton.css">
   <link rel="stylesheet" href="styles/ui-polish.css">
   <link rel="stylesheet" href="styles/demo-pages.css">
   <link rel="stylesheet" href="styles/savepoint-ui.css">
@@ -49,9 +52,13 @@
   <script defer src="backend/features/mix-merge.js"></script>
   <script defer src="backend/features/mix.js"></script>
   <script defer src="backend/features/show-detail.js"></script>
+  <script defer src="components/handlers.js"></script>
+  <script defer src="components/skeleton.js"></script>
+  <script defer src="components/motion.js"></script>
   <script defer src="components/dates.js"></script>
   <script defer src="components/currency.js"></script>
   <script defer src="components/library.js"></script>
+  <script defer src="components/companion.js"></script>
   <script defer src="components/art-pipeline.js"></script>
   <script defer src="pages/dashboard.js"></script>
   <script defer src="pages/profile.js"></script>
@@ -79,6 +86,7 @@
   <script defer src="pages/thumbnails.js"></script>
   <script defer src="pages/setup.js"></script>
   <script defer src="pages/achievements.js"></script>
+  <script defer src="pages/updates.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>

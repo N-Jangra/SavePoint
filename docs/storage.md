@@ -138,3 +138,10 @@ Steam prices are stored in two places. The game itself keeps `facts.price`, `fac
 - Linked-source details (RAWG screenshots and achievements, HowLongToBeat, Steam, FreeToGame) are fetched once per game and kept; media and achievement icons are cached on the device, then written to the game's folder as one art pack plus a poster file.
 - Picture files are named `.image-<hash of source URL>`; old `.image-N` files stay and keep working. Art packs are written by one queue.
 - Discover shelves and Steam lists are cached for 24 hours (database meta values).
+
+## Secrets, backups and widget data (0.2.6)
+
+- API keys and cookies are left out of the folder database and plain backups; password-protected transfers still carry them.
+- Folder restore reads `.json` and gzip-compressed `.json.gz` backups.
+- The widget keeps a small summary (status counts, monthly counts and up to four titles) in the app's private preferences. It is not shown while App lock is on.
+- Android system backup is off.

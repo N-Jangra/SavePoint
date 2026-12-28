@@ -19,7 +19,7 @@
       const artwork = item.localThumbnailData || item.image;
       const localPending = !item.localThumbnailData && Boolean(item.thumbnailPath || item.localImageFiles?.length);
       const showArtwork = Boolean(artwork || localPending);
-      return `<span class="stats-game-art">${showArtwork ? `<img data-deferred-image data-lazy-src="${esc(artwork || "")}"${localPending ? ` data-local-item-id="${esc(item.id)}"` : ""} alt="" loading="lazy" decoding="async" fetchpriority="low" onerror="this.hidden=true;this.nextElementSibling.hidden=false">` : ""}<i data-lucide="gamepad-2" aria-hidden="true"${showArtwork ? " hidden" : ""}></i></span>`;
+      return `<span class="stats-game-art">${showArtwork ? `<img data-deferred-image data-lazy-src="${esc(artwork || "")}"${localPending ? ` data-local-item-id="${esc(item.id)}"` : ""} alt="" loading="lazy" decoding="async" fetchpriority="low" data-onerror="show-next">` : ""}<i data-lucide="gamepad-2" aria-hidden="true"${showArtwork ? " hidden" : ""}></i></span>`;
     };
     const sortedRated = [...rated].sort((a, b) => Number(b.rating) - Number(a.rating));
     const limits = context.statsLimits || { rated: 10, quick: 8 };

@@ -81,7 +81,8 @@
       return result;
     };
     Object.assign(copy, stripInlineImages(copy));
-    if (/^data:image\//i.test(copy.image || "")) copy.image = "";
+    // A cover the user uploaded has no other copy, so it stays in the database.
+    if (/^data:image\//i.test(item.image || "")) copy.image = item.uploadedCover ? item.image : "";
     return copy;
   }
 
@@ -155,12 +156,15 @@
   const imageObjectUrls = new Map();
   const imageObjectUrlKeyIndex = new Map();
   const staleImageObjectUrls = new Set();
-  const maxLiveImageUrls = 256;
+  // A link to a stored blob is only a handle, so keeping one is far cheaper than revoking and re-creating it
+  // (about 1-4 ms each on a phone). The cap has to clear a whole library, or every visit churns the cache.
+  const maxLiveImageUrls = 1500;
   // Detail pages create object URLs before their lazy images enter the viewport.
   // Keep those URLs alive while they are held in data-lazy-src, or the first
   // foreground trim can revoke saved gallery art before the image is activated.
   const imageObjectUrlIsLive = url => [...document.images].some(image => image.currentSrc === url || image.src === url || image.dataset.lazySrc === url);
   function trimImageObjectUrls() {
+    if (!staleImageObjectUrls.size && imageObjectUrls.size <= maxLiveImageUrls) return;
     for (const cacheId of staleImageObjectUrls) {
       const url = imageObjectUrls.get(cacheId);
       if (!url || imageObjectUrlIsLive(url)) continue;
@@ -168,9 +172,11 @@
     }
     if (imageObjectUrls.size <= maxLiveImageUrls) return;
     const keep = Math.floor(maxLiveImageUrls * .75);
+    // One pass over the page instead of one per cached link.
+    const live = new Set([...document.images].flatMap(image => [image.currentSrc, image.src, image.dataset.lazySrc]));
     for (const [cacheId, url] of imageObjectUrls) {
       if (imageObjectUrls.size <= keep) break;
-      if (imageObjectUrlIsLive(url)) continue;
+      if (live.has(url)) continue;
       URL.revokeObjectURL(url); imageObjectUrls.delete(cacheId); staleImageObjectUrls.delete(cacheId);
       const key = cacheId.slice(0, cacheId.lastIndexOf("|"));
       if (imageObjectUrlKeyIndex.get(key) === cacheId) imageObjectUrlKeyIndex.delete(key);
@@ -463,11 +469,34 @@
     return `${value.length}:${(hash >>> 0).toString(16)}`;
   }
 
+  // API keys and source cookies belong to this device: they are left out of the folder database and plain backups.
+  // Only the password-protected transfer carries them.
+  function withoutSecrets(preferences) {
+    const copy = { ...(preferences || {}) };
+    delete copy.apiKeys;
+    if (copy.sourceOptions) copy.sourceOptions = Object.fromEntries(Object.entries(copy.sourceOptions).map(([key, { cookies, ...rest } = {}]) => [key, rest]));
+    if (Array.isArray(copy.customSources)) copy.customSources = copy.customSources.map(({ apiKey, ...rest }) => rest);
+    return copy;
+  }
+  // Loading preferences that were saved without secrets must not wipe the ones this device already has.
+  function keepSecrets(incoming, current) {
+    if (!incoming || "apiKeys" in incoming) return incoming;
+    const merged = { ...incoming, apiKeys: { ...(current?.apiKeys || {}) } };
+    const options = { ...(incoming.sourceOptions || {}) };
+    for (const [key, value] of Object.entries(current?.sourceOptions || {})) if (value?.cookies) options[key] = { cookies: value.cookies, ...options[key] };
+    merged.sourceOptions = options;
+    if (Array.isArray(incoming.customSources)) merged.customSources = incoming.customSources.map(row => {
+      const apiKey = (current?.customSources || []).find(known => known.id === row.id)?.apiKey;
+      return apiKey ? { apiKey, ...row } : row;
+    });
+    return merged;
+  }
+
   function portableData(data) {
     return {
       items: Array.isArray(data.items) ? data.items.map(portableItem) : [],
       history: Array.isArray(data.history) ? data.history : [],
-      preferences: data.preferences && typeof data.preferences === "object" ? data.preferences : {}
+      preferences: withoutSecrets(data.preferences && typeof data.preferences === "object" ? data.preferences : {})
     };
   }
 
@@ -666,10 +695,12 @@
   }
 
   function loadItemImages(item, { background = false } = {}) {
-    return background ? loadItemImagesCore(item) : foregroundWork(() => loadItemImagesCore(item));
+    // The background pass only fills the image store. Nothing shows its pictures, so it makes no links for them:
+    // one per stored image would push the posters on screen out of the link cache.
+    return background ? loadItemImagesCore(item, () => "") : foregroundWork(() => loadItemImagesCore(item));
   }
   const folderFallbackTried = new Set();
-  async function loadItemImagesCore(item) {
+  async function loadItemImagesCore(item, link = imageObjectUrl) {
     const result = {};
     const candidates = collectImageCandidates(item);
     const refs = candidates.flatMap(candidate => candidate.paths.map(path => ({ candidate, path, ...imageCacheRef(item, path, candidate.source) })));
@@ -692,7 +723,7 @@
         refs.forEach(ref => {
           const blob = cached.get(ref.key);
           if (!blob) return;
-          const url = imageObjectUrl(ref.key, ref.sig, blob);
+          const url = link(ref.key, ref.sig, blob);
           result[ref.path.join(".")] = url;
           result[`imageUrl:${ref.candidate.source}`] ||= url;
         });
@@ -706,7 +737,7 @@
         if (legacy.length && window.SplitAppIDB.putImages) {
           await window.SplitAppIDB.putImages(legacy.map(([key, blob]) => { const ref = legacyRefs.find(row => row.key === key); return [key, ref.sig, blob]; }));
         }
-        refs.forEach(ref => { const blob = cached.get(ref.key); if (blob && !result[ref.path.join(".")]) result[ref.path.join(".")] = imageObjectUrl(ref.key, ref.sig, blob); });
+        refs.forEach(ref => { const blob = cached.get(ref.key); if (blob && !result[ref.path.join(".")]) result[ref.path.join(".")] = link(ref.key, ref.sig, blob); });
       } catch (_) {}
     }
     if (refs.length && refs.every(ref => cached.has(ref.key))) return result;
@@ -797,7 +828,7 @@
           if (!row?.blob && !row?.base64Content) continue;
           const blob = row.blob || await (await fetch(`data:${row.mime || "application/octet-stream"};base64,${row.base64Content}`)).blob();
           cached.set(ref.key, blob); unresolvedPackKeys.delete(entry.packKey); refill.push([ref.key, ref.sig, blob, { persisted: true }]);
-          result[ref.path.join(".")] = imageObjectUrl(ref.key, ref.sig, blob);
+          result[ref.path.join(".")] = link(ref.key, ref.sig, blob);
           result[`imageUrl:${ref.candidate.source}`] ||= result[ref.path.join(".")];
         }
         if (refill.length && window.SplitAppIDB?.putImages) await window.SplitAppIDB.putImages(refill);
@@ -826,7 +857,7 @@
               if (!blob) continue;
               for (const ref of refs.filter(value => value.candidate.source === entry.source)) {
                 cached.set(ref.key, blob); refill.push([ref.key, ref.sig, blob, { persisted: true }]);
-                result[ref.path.join(".")] = imageObjectUrl(ref.key, ref.sig, blob);
+                result[ref.path.join(".")] = link(ref.key, ref.sig, blob);
                 result[`imageUrl:${ref.candidate.source}`] ||= result[ref.path.join(".")];
               }
             }
@@ -846,7 +877,7 @@
         if (!value?.base64Content) continue;
         const dataUrl = `data:${image.mimeType || "image/jpeg"};base64,${value.base64Content}`;
         const blob = await (await fetch(dataUrl)).blob();
-        const objectUrl = imageObjectUrl(`${item.id}:folder:${image.fileName}`, imageHash(image.fileName), blob);
+        const objectUrl = link(`${item.id}:folder:${image.fileName}`, imageHash(image.fileName), blob);
         if (isThumbnailFileName(image.fileName)) {
           result.image ||= objectUrl; result[`imageUrl:${image.fileName}`] ||= objectUrl;
         }
@@ -862,7 +893,7 @@
         if (cached.has(ref.key)) continue;
         const dataUrl = localByPath.get(ref.path.join("."));
         if (!dataUrl) continue;
-        try { const blob = await (await fetch(dataUrl)).blob(); cacheWrites.push([ref.key, ref.sig, blob]); result[ref.path.join(".")] = imageObjectUrl(ref.key, ref.sig, blob); } catch (_) {}
+        try { const blob = await (await fetch(dataUrl)).blob(); cacheWrites.push([ref.key, ref.sig, blob]); result[ref.path.join(".")] = link(ref.key, ref.sig, blob); } catch (_) {}
       }
       if (cacheWrites.length) window.SplitAppIDB.putImages(cacheWrites).catch(() => {});
     }
@@ -927,6 +958,10 @@
     } finally { if (requestTimer) clearTimeout(requestTimer); }
   }
 
+  // Hashing one title's artwork can take tens of milliseconds; not while a finger is moving the page.
+  let lastInputAt = 0;
+  ["touchstart", "touchmove", "wheel", "scroll"].forEach(type => window.addEventListener?.(type, () => { lastInputAt = Date.now(); }, { passive: true, capture: true }));
+  const waitForQuietInput = async () => { while (Date.now() - lastInputAt < 600) await new Promise(resolve => setTimeout(resolve, 200)); };
   async function syncFolderTree(payload, uri, { forceScan = false, onProgress, localOnlyArtwork = false, preserveUnlisted = false, packArtwork = false } = {}) {
     const plugin = window.Capacitor?.Plugins?.BackupFolder;
     if (!uri || !plugin?.writeNestedFile || !plugin?.writeNestedBinaryFile) return;
@@ -1130,7 +1165,11 @@
     // for ~1500 games otherwise freezes taps and scrolling), and pause while the app is hidden.
     const idle = () => new Promise(resolve => (window.requestIdleCallback ? window.requestIdleCallback(() => resolve(), { timeout: 800 }) : setTimeout(resolve, 20)));
     await Promise.all(Array.from({ length: Math.min(workerCount, 3) }, async () => {
-      while (itemQueue.length) { await idle(); await yieldToForeground(); await syncItem(itemQueue.shift()); }
+      while (itemQueue.length) {
+        await idle(); await waitForQuietInput(); await yieldToForeground();
+        // Another worker may have taken the last game while this one was waiting.
+        const next = itemQueue.shift(); if (next) await syncItem(next);
+      }
     }));
 
     if (plugin.deleteFile && !preserveUnlisted) {
@@ -1140,6 +1179,8 @@
         const treeFiles = tree ? (await plugin.listFiles({ uri: tree.uri }))?.files || [] : [];
         const games = treeFiles.find(file => file.name === "games" && file.uri);
         const liveDirectories = new Set(payload.items.filter(item => item?.id).map(item => itemDirectoryName(item)));
+        // Games in Recently deleted keep their folder, so restoring one brings its artwork back.
+        try { for (const row of JSON.parse(localStorage.getItem(`${storageKey}_trash_v1`) || "[]")) if (row?.item?.id) liveDirectories.add(itemDirectoryName(row.item)); } catch (_) {}
         if (games) {
           for (const folder of (await plugin.listFiles({ uri: games.uri }))?.files || []) {
             if (!folder.uri || liveDirectories.has(folder.name)) continue;
@@ -1161,12 +1202,12 @@
     try { allHashes = JSON.parse(localStorage.getItem(folderItemHashKey) || "{}"); } catch (_) {}
     if (!allHashes || typeof allHashes !== "object") allHashes = {};
     allHashes[uri] = hashes;
-    localStorage.setItem(folderItemHashKey, JSON.stringify(allHashes));
+    try { localStorage.setItem(folderItemHashKey, JSON.stringify(allHashes)); } catch (_) {}
     let allImageHashes = {};
     try { allImageHashes = JSON.parse(localStorage.getItem(folderImageHashKey) || "{}"); } catch (_) {}
     if (!allImageHashes || typeof allImageHashes !== "object") allImageHashes = {};
     allImageHashes[uri] = imageHashes;
-    localStorage.setItem(folderImageHashKey, JSON.stringify(allImageHashes));
+    try { localStorage.setItem(folderImageHashKey, JSON.stringify(allImageHashes)); } catch (_) {}
   }
 
   function hasFolderPlugin() {
@@ -1295,7 +1336,7 @@
     const files = listing?.files || [];
     const tree = files.find(entry => entry.name === folderTreeName && entry.uri);
     const treeFiles = tree ? (await plugin.listFiles({ uri: tree.uri }))?.files || [] : [];
-    const backups = files.filter(entry => entry.uri && new RegExp(`^${app.key}(?:-backup-|_backup_)\\d{4}-\\d{2}-\\d{2}\\.json$`, "i").test(entry.name))
+    const backups = files.filter(entry => entry.uri && new RegExp(`^${app.key}(?:-backup-|_backup_)\\d{4}-\\d{2}-\\d{2}\\.json(?:\\.gz)?$`, "i").test(entry.name))
       .sort((a, b) => (Number(b.lastModified) || 0) - (Number(a.lastModified) || 0) || b.name.localeCompare(a.name));
     const candidates = [
       treeFiles.find(entry => entry.name === "database.json" && entry.uri),
@@ -1304,8 +1345,15 @@
     ].filter((entry, index, all) => entry && all.findIndex(other => other?.uri === entry.uri) === index);
     for (const file of candidates) {
       try {
-        const result = await plugin.readFile({ uri: file.uri });
-        const parsed = JSON.parse(result.content);
+        let content;
+        if (/\.gz$/i.test(file.name) && plugin.readBinaryFile && typeof DecompressionStream === "function") {
+          // Compressed backup copy: read the bytes and inflate them.
+          const { base64Content } = await plugin.readBinaryFile({ uri: file.uri, maxBytes: 64 * 1024 * 1024 });
+          const binary = atob(base64Content || ""), bytes = new Uint8Array(binary.length);
+          for (let at = 0; at < binary.length; at++) bytes[at] = binary.charCodeAt(at);
+          content = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
+        } else content = (await plugin.readFile({ uri: file.uri })).content;
+        const parsed = JSON.parse(content);
         const items = Array.isArray(parsed) ? parsed : parsed?.items;
         if (!Array.isArray(items)) throw new Error("Database has no game list");
         return {
@@ -1419,7 +1467,7 @@
         await write(chunk);
         await new Promise(resolve => setTimeout(resolve, 0));
       }
-      await write(`],"history":${JSON.stringify(Array.isArray(payload.history) ? payload.history : [])},"preferences":${JSON.stringify(payload.preferences && typeof payload.preferences === "object" ? payload.preferences : {})}}`);
+      await write(`],"history":${JSON.stringify(Array.isArray(payload.history) ? payload.history : [])},"preferences":${JSON.stringify(withoutSecrets(payload.preferences && typeof payload.preferences === "object" ? payload.preferences : {}))}}`);
     } finally {
       await Promise.all(opened.map(target => plugin.closeFolderStream({ id: target.id }).catch(() => {})));
     }
@@ -1448,7 +1496,8 @@
   }
 
   async function writeFolderBackup(payload, uri, plugin) {
-    if (payload.preferences?.backupSchedule !== "daily" || !plugin?.exportTarArchive) return;
+    // An emptied library never becomes an archive: it could push a good one out of retention.
+    if (payload.preferences?.backupSchedule !== "daily" || !plugin?.exportTarArchive || !payload.items?.length) return;
     let hashes = {};
     try { hashes = JSON.parse(localStorage.getItem(folderArchiveHashKey) || "{}"); } catch (_) {}
     if (!hashes || typeof hashes !== "object") hashes = {};
@@ -1469,7 +1518,7 @@
       extraJsonContent: JSON.stringify(portableData(payload), null, 2)
     });
     hashes[uri] = { ...datedHashes, [date]: fingerprint };
-    localStorage.setItem(folderArchiveHashKey, JSON.stringify(hashes));
+    try { localStorage.setItem(folderArchiveHashKey, JSON.stringify(hashes)); } catch (_) {}
 
     const retention = Math.max(1, Number(payload.preferences?.backupRetention) || 10);
     try {
@@ -1605,7 +1654,7 @@
       data = {
         items: [...byId.values()],
         history,
-        preferences: folderData.fromItemTree ? { ...data.preferences, ...folderData.preferences } : folderData.preferences
+        preferences: folderData.fromItemTree ? { ...data.preferences, ...folderData.preferences } : keepSecrets(folderData.preferences, data.preferences)
       };
     }
     // database.json already carries every game's artwork refs; walking ~1500 game folders over the
@@ -1802,7 +1851,7 @@
     const treeFiles = tree ? (await plugin.listFiles({ uri: tree.uri }))?.files || [] : [];
     const rootHasDatabase = files.some(file => file.name === databaseFileName
       || new RegExp(`^${app.key}_backup_\\d{4}-\\d{2}-\\d{2}\\.tar$`, "i").test(file.name)
-      || new RegExp(`^${app.key}-backup-\\d{4}-\\d{2}-\\d{2}\\.json$`, "i").test(file.name));
+      || new RegExp(`^${app.key}-backup-\\d{4}-\\d{2}-\\d{2}\\.json(?:\\.gz)?$`, "i").test(file.name));
     let itemTreeHasData = false;
     const games = treeFiles.find(file => file.name === "games" && file.uri);
     // Listing ~1500 game folders through the storage framework is slow; skip it when a database file already proves the folder is in use.
@@ -1834,14 +1883,14 @@
     } catch (error) { console.warn(`Could not package saved artwork for ${item.title || item.id}`, error); }
     return { ...portableItem(item), backupRef: backupRefOf(item), ...(Object.keys(transferImages).length ? { transferImages } : {}) };
   }
-  async function exportLibrary({ items, history, preferences }, { mode = "ask", onProgress, password = "" } = {}) {
+  async function exportLibrary({ items, history, preferences }, { mode = "ask", onProgress, password = "", label = "" } = {}) {
     const plugin = window.Capacitor?.Plugins?.BackupFolder;
     const sharePlugin = window.Capacitor?.Plugins?.ShareIntent;
     // Backups are gzip-compressed when the WebView can compress; the importer opens both forms.
     const gzip = typeof CompressionStream === "function" && typeof TextEncoder === "function";
     const encrypted = Boolean(password);
     if (encrypted && (!gzip || !window.SplitAppTransferCrypto)) throw new Error("Password-protected transfers are not supported by this Android WebView.");
-    const fileName = encrypted ? `${app.key}-transfer-${new Date().toISOString().slice(0, 10)}.sqx` : `${app.key}-backup-${new Date().toISOString().slice(0, 10)}.json${gzip ? ".gz" : ""}`;
+    const fileName = encrypted ? `${app.key}-transfer-${new Date().toISOString().slice(0, 10)}.sqx` : `${app.key}-backup-${label ? `${label}-` : ""}${new Date().toISOString().slice(0, 10)}.json${gzip ? ".gz" : ""}`;
     const sharing = mode === "share";
     if (sharing && !encrypted) throw new Error("Sharing a transfer requires a password-protected file.");
     if (sharing ? !sharePlugin?.beginFile || !sharePlugin?.appendFileChunk || !sharePlugin?.shareChunkedFile : !plugin?.writeDocumentChunk) throw new Error("This build cannot export files. Update the app.");
@@ -1909,7 +1958,7 @@
       for (const [field, key] of [["avatar", "savepoint_profile_avatar"], ["cover", "savepoint_profile_cover"]]) {
         try { const image = localStorage.getItem(key) || ""; if (/^data:image\//i.test(image)) profileImages[field] = image; } catch (_) {}
       }
-      buffer += `],"history":${JSON.stringify(history || [])},"preferences":${JSON.stringify(preferences || {})},"profileImages":${JSON.stringify(profileImages)}}`;
+      buffer += `],"history":${JSON.stringify(history || [])},"preferences":${JSON.stringify(encrypted ? preferences || {} : withoutSecrets(preferences))},"profileImages":${JSON.stringify(profileImages)}}`;
       await write(buffer);
       await finishStream();
       if (sharing) await sharePlugin.shareChunkedFile({ mimeType: "application/octet-stream", title: fileName });
@@ -1989,7 +2038,7 @@
     logPending[kind].length = 0; logCache[kind] = [];
     const target = await logTarget(); if (target) await writeLogFile(kind, target, []).catch(() => {});
   }
-  window.SplitAppBackend = Object.freeze({
+  window.SplitAppBackend = Object.freeze({ keepSecrets,
     appendLog, readLog, clearLog,
     exportLibrary,
     backupRefOf,

@@ -32,7 +32,11 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ScrollbarControlPlugin.class);
         registerPlugin(SyncNotificationPlugin.class);
         registerPlugin(RustDataCorePlugin.class);
+        registerPlugin(com.cuemark.shared.UpdaterPlugin.class);
+        registerPlugin(com.cuemark.shared.CompanionPlugin.class);
         super.onCreate(savedInstanceState);
+        com.cuemark.shared.AppLock.onCreate(this);
+        preferSmoothDisplay();
         // A task removed from Recents starts at Games. A system-restored task
         // retains its saved route and scroll state after ordinary backgrounding.
         getSharedPreferences(LaunchStatePlugin.PREFS_NAME, MODE_PRIVATE)
@@ -54,6 +58,33 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    /** Asks for up to 90 Hz at the current resolution. The system may still keep 60 Hz, e.g. in battery saver. */
+    private void preferSmoothDisplay() {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M) return;
+        android.view.Display display = getWindowManager().getDefaultDisplay();
+        android.view.Display.Mode current = display.getMode();
+        android.view.Display.Mode best = current;
+        for (android.view.Display.Mode mode : display.getSupportedModes()) {
+            if (mode.getPhysicalWidth() == current.getPhysicalWidth() && mode.getPhysicalHeight() == current.getPhysicalHeight()
+                    && mode.getRefreshRate() <= 91f && mode.getRefreshRate() > best.getRefreshRate()) best = mode;
+        }
+        android.view.WindowManager.LayoutParams params = getWindow().getAttributes();
+        params.preferredDisplayModeId = best.getModeId();
+        getWindow().setAttributes(params);
+    }
+
+    @Override
+    public void onStart() {
+        super.onStart();
+        com.cuemark.shared.AppLock.onStart(this);
+    }
+
+    @Override
+    public void onStop() {
+        com.cuemark.shared.AppLock.onStop(this);
+        super.onStop();
+    }
+
     @Override
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
@@ -67,6 +98,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onResume() {
         super.onResume();
+        com.cuemark.shared.AppLock.onResume(this);
         if (rendererGone) recoverRendererWhenResumed();
     }
 

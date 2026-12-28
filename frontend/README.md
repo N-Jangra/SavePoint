@@ -24,3 +24,4 @@ Scripts are loaded in `index.html`; keep provider and page modules before `app.j
 
 From the app root, use `npm run serve` for a browser preview. Browser state is stored in localStorage. The preview server hosts the UI and a restricted provider proxy; avoid direct `file://` navigation for metadata search. For Android, run `npm run cap:sync` after source changes, then build the Android project. See [Android requirements](../docs/requirements.md) and [storage behavior](../docs/storage.md).
 
+`components/companion.js` (0.2.6) feeds App lock settings, release reminders, the home-screen widget and franchise grouping to the native Companion plugin.

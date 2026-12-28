@@ -68,14 +68,13 @@ body .demo-title-page .detail-hero.no-hero-art .ios-hero-body { align-items: fle
 
 /* ---- Motion for the ScreenMark-style pages (respects Reduce motion and the Animations settings) ---- */
 @keyframes sp-card-in { from { opacity: 0; transform: translate3d(0, 10px, 0); } to { opacity: 1; transform: none; } }
-body[data-reduced-motion="false"] #page-content.page-route-enter :is(.watchlist-card, .profile-shelf, .profile-stat-card, .stats-reference-card, .discover-catalog-section, .detail-section, .detail-progress-card, .settings-section, .profile-hero) { animation: sp-card-in calc(var(--speed, 180ms) * 1.7) var(--ease-out, ease-out) both; }
-body[data-reduced-motion="false"] #page-content.page-route-enter :is(.watchlist-card, .profile-shelf, .stats-reference-card, .settings-section):nth-child(2) { animation-delay: 40ms; }
-body[data-reduced-motion="false"] #page-content.page-route-enter :is(.watchlist-card, .profile-shelf, .stats-reference-card, .settings-section):nth-child(3) { animation-delay: 80ms; }
-body[data-reduced-motion="false"] #page-content.page-route-enter :is(.watchlist-card, .profile-shelf, .stats-reference-card, .settings-section):nth-child(4) { animation-delay: 120ms; }
-body[data-reduced-motion="false"] #page-content.page-route-enter :is(.watchlist-card, .profile-shelf, .stats-reference-card, .settings-section):nth-child(n+5) { animation-delay: 160ms; }
-body[data-press="shrink"] :is(.watchlist-card, .profile-poster, .discover-catalog-card, .stats-reference-table-row, .profile-stat-card):active { transform: scale(.975); }
+body[data-reduced-motion="false"]:not([data-card-anim="none"]) #page-content.page-route-enter :is(.watchlist-card, .profile-shelf, .profile-stat-card, .stats-reference-card, .discover-catalog-section, .detail-section, .detail-progress-card, .settings-section, .profile-hero) { animation: sp-card-in calc(var(--speed, 180ms) * 1.5) var(--ease-out, ease-out) backwards; }
+body[data-reduced-motion="false"]:not([data-card-anim="none"]) #page-content.page-route-enter :is(.watchlist-card, .profile-shelf, .stats-reference-card, .settings-section):nth-child(2) { animation-delay: 40ms; }
+body[data-reduced-motion="false"]:not([data-card-anim="none"]) #page-content.page-route-enter :is(.watchlist-card, .profile-shelf, .stats-reference-card, .settings-section):nth-child(3) { animation-delay: 80ms; }
+body[data-reduced-motion="false"]:not([data-card-anim="none"]) #page-content.page-route-enter :is(.watchlist-card, .profile-shelf, .stats-reference-card, .settings-section):nth-child(4) { animation-delay: 120ms; }
+body[data-reduced-motion="false"]:not([data-card-anim="none"]) #page-content.page-route-enter :is(.watchlist-card, .profile-shelf, .stats-reference-card, .settings-section):nth-child(n+5) { animation-delay: 160ms; }
 :is(.watchlist-card, .profile-poster, .discover-catalog-card, .profile-stat-card) { transition: transform calc(var(--speed, 180ms) * .8) var(--ease-out, ease-out); }
-html[data-lowend="true"] body[data-reduced-motion="false"] #page-content.page-route-enter :is(.watchlist-card, .profile-shelf, .stats-reference-card, .detail-section) { animation-duration: 140ms; animation-delay: 0ms; }
+html[data-lowend="true"] body[data-reduced-motion="false"]:not([data-card-anim="none"]) #page-content.page-route-enter :is(.watchlist-card, .profile-shelf, .stats-reference-card, .detail-section) { animation-duration: 140ms; animation-delay: 0ms; }
 
 /* ---- My games (full list): ScreenMark's top bar, surfaces and rows ---- */
 body[data-page="dashboard"], body[data-page="dashboard"] .app-shell { background: var(--d-bg); color: var(--d-t1); font-family: var(--d-font); }
@@ -121,7 +120,7 @@ body .demo-title-page .detail-rating-select { display: flex; align-items: center
 body .demo-title-page .detail-rating-stars button { width: 100%; min-width: 0; margin: 0 !important; }
 
 /* ---- Add manually: spacing, grid and footer ---- */
-body[data-page="add"] .add-entry-page { display: grid; gap: 14px; padding: 12px 14px calc(120px + env(safe-area-inset-bottom)); }
+body[data-page="add"] .add-entry-page { display: grid; gap: 14px; padding: 12px 0 calc(120px + env(safe-area-inset-bottom)); }
 body[data-page="add"] .add-entry-form { display: grid; gap: 14px; margin: 0; padding: 0; }
 body[data-page="add"] .add-entry-form > section, body[data-page="add"] .add-entry-form > .ios-card { margin: 0; padding: 16px; border: 1px solid var(--d-line); border-radius: 16px; background: var(--d-surface); box-shadow: none; }
 body[data-page="add"] .add-metadata-section h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font: 800 14px/1.2 var(--d-font); }
@@ -153,7 +152,7 @@ body[data-page="library"] .topbar { display: none; }
 .library-page .profile-list-header-actions { display:flex; align-items:center; gap:7px; justify-self:end; }
 .library-page .profile-list-header-actions button { box-sizing:border-box; display:grid; place-items:center; width:44px !important; min-width:44px; height:44px !important; padding:0; border:1px solid var(--d-line2) !important; border-radius:13px !important; background:var(--d-surface); color:var(--d-t1); box-shadow:0 2px 8px rgba(15,23,42,.06); transition:background .16s ease,color .16s ease,border-color .16s ease,transform .16s ease; }
 .library-page .profile-list-header-actions button svg { width:21px; height:21px; stroke-width:2.2; }
-.library-page .profile-list-header-actions button:active,.library-page .profile-list-header-actions button.is-active { border-color:color-mix(in srgb,var(--d-gold) 58%,var(--d-line2)) !important; background:color-mix(in srgb,var(--d-gold) 19%,var(--d-surface)) !important; color:var(--d-gold); transform:scale(.96); }
+.library-page .profile-list-header-actions button:active,.library-page .profile-list-header-actions button.is-active { border-color:color-mix(in srgb,var(--d-gold) 58%,var(--d-line2)) !important; background:color-mix(in srgb,var(--d-gold) 19%,var(--d-surface)) !important; color:var(--d-gold);  }
 .library-page .profile-list-header-actions button:disabled { opacity:.42; box-shadow:none; }
 .profile-options-dialog nav [data-profile-reorder-open] { display:flex; align-items:center; gap:14px; min-height:50px; padding:0 14px; border:0; border-radius:14px; background:transparent; color:var(--d-t1); font:600 14px var(--d-font); text-align:left; }
 .profile-options-dialog nav [data-profile-reorder-open] svg { width:20px; height:20px; color:var(--d-gold); }
@@ -172,7 +171,7 @@ body[data-page="library"] .topbar { display: none; }
 .profile-reorder-arrows svg { width:18px; height:18px; }
 .profile-reorder-sections { display:grid; gap:16px; }
 body .profile-options-dialog nav [data-profile-reorder-open] { box-sizing:border-box; display:flex; width:100%; align-items:center; justify-content:flex-start; gap:14px; min-height:58px; margin:8px 2px 10px; padding:0 16px; appearance:none; -webkit-appearance:none; border:1px solid color-mix(in srgb,var(--d-gold) 45%,var(--d-line2)); border-radius:16px; background:linear-gradient(135deg,color-mix(in srgb,var(--d-gold) 18%,var(--d-surface)),var(--d-surface)); box-shadow:0 5px 16px color-mix(in srgb,var(--d-gold) 12%,transparent); color:var(--d-t1); font:750 14px var(--d-font); text-align:left; cursor:pointer; }
-body .profile-options-dialog nav [data-profile-reorder-open]:active { background:color-mix(in srgb,var(--d-gold) 27%,var(--d-surface)); transform:scale(.985); }
+body .profile-options-dialog nav [data-profile-reorder-open]:active { background:color-mix(in srgb,var(--d-gold) 27%,var(--d-surface));  }
 body .profile-reorder-dialog { box-sizing:border-box; inset:0; width:100%; max-width:none; height:100dvh; max-height:100dvh; margin:0; padding:calc(18px + env(safe-area-inset-top)) 16px calc(22px + env(safe-area-inset-bottom)); overflow-y:auto; border:0; border-radius:0; background:var(--d-surface); }
 body .profile-reorder-dialog > header { position:sticky; top:0; z-index:1; min-height:60px; padding-bottom:8px; border-bottom:1px solid var(--d-line); background:var(--d-surface); }
 body .profile-reorder-dialog > header button { width:auto; min-width:58px; padding:0 13px; border:1px solid var(--d-line2); border-radius:12px; font-size:13px; font-weight:750; }
@@ -689,7 +688,7 @@ body[data-page="settings"] .memory-mode-icon svg { width:16px; height:16px; }
 body[data-page="settings"] .memory-mode-heading strong { min-width:0; font-size:.8rem; line-height:1.2; }
 body[data-page="settings"] .memory-mode-current { margin-left:auto; color:var(--accent-text,var(--accent)); font-size:.59rem; font-weight:750; letter-spacing:.04em; text-transform:uppercase; }
 body[data-page="settings"] .memory-mode-card p { margin:0; color:var(--muted); font-size:.7rem; line-height:1.45; }
-body[data-theme="light"] [data-page="settings"] .memory-settings-intro,body[data-theme="light"] [data-page="settings"] .memory-setting-card,body[data-theme="light"] [data-page="settings"] .memory-mode-card { color:#171923; }
+body[data-theme="light"][data-page="settings"] .memory-settings-intro,body[data-theme="light"][data-page="settings"] .memory-setting-card,body[data-theme="light"][data-page="settings"] .memory-mode-card { color:#171923; }
 @media(max-width:390px) {
   body[data-page="settings"] .memory-settings-intro,body[data-page="settings"] .memory-setting-card { padding:13px; }
   body[data-page="settings"] .memory-profile-grid { gap:7px; }
@@ -751,7 +750,7 @@ html body .profile-reorder-count { width:26px; height:26px; border-radius:50%; b
 html body .profile-reorder-row strong { font-size:15px; font-weight:650; }
 html body .profile-reorder-arrows { gap:8px; }
 html body .profile-reorder-arrows button { width:38px; height:38px; border:1px solid var(--d-line2); border-radius:12px; background:var(--d-elev); color:var(--d-t1); transition:transform .12s ease,background .12s ease; }
-html body .profile-reorder-arrows button:active:not(:disabled) { transform:scale(.92); background:color-mix(in srgb,var(--d-gold) 20%,var(--d-elev)); }
+html body .profile-reorder-arrows button:active:not(:disabled) {  background:color-mix(in srgb,var(--d-gold) 20%,var(--d-elev)); }
 html body .profile-reorder-arrows button:disabled { opacity:.28; }
 
 /* Level hero: hexagon with a progress ring; Levels page */
@@ -796,7 +795,7 @@ html body .profile-reorder-arrows button:disabled { opacity:.28; }
 .ach-badge { display:grid; justify-items:center; align-content:start; gap:3px; padding:8px 4px 6px; border-radius:16px; color:inherit; text-align:center; text-decoration:none; -webkit-tap-highlight-color:transparent; }
 .ach-badge:hover, .ach-badge:focus-visible { background:color-mix(in srgb,var(--d-t2,#888) 12%,transparent); outline:0; }
 .ach-badge-art { width:min(100%,88px); height:auto; aspect-ratio:1; margin-bottom:5px; filter:drop-shadow(0 6px 8px rgba(0,0,0,.3)); transition:transform .15s; }
-.ach-badge:active .ach-badge-art { transform:scale(.94); }
+
 .ach-badge strong { font-size:.76rem; line-height:1.2; overflow-wrap:anywhere; }
 .ach-badge small { color:var(--d-t2,#7a7a8c); font-size:.66rem; line-height:1.3; display:-webkit-box; overflow:hidden; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
 .ach-badge.is-unlocked small { color:var(--accent,var(--d-gold)); font-weight:700; }
@@ -902,7 +901,7 @@ html body .profile-reorder-arrows button:disabled { opacity:.28; }
 .trash-btn svg { width:17px; height:17px; }
 .trash-btn.restore { border-color:color-mix(in srgb,var(--accent,#f1b01f) 55%,transparent); background:color-mix(in srgb,var(--accent,#f1b01f) 16%,transparent); color:var(--accent-text,var(--accent,var(--d-gold,#f1b01f))); }
 .trash-btn.delete { border-color:#f43f5e55; background:#f43f5e1f; color:#f87185; }
-.trash-btn:active { transform:scale(.97); }
+
 
 /* Games posters view: poster only, a thin progress bar and the + button (no tag or title) */
 .watchlist-card.is-poster-view .watchlist-poster-bar { position:absolute; left:0; right:0; bottom:0; height:4px; background:rgba(255,255,255,.18); }
@@ -946,7 +945,7 @@ body[data-page="statistics"] { touch-action: pan-y; }
 /* Game details: store pills, flat achievements list, show-more button */
 .detail-store-list { display:flex; flex-wrap:wrap; gap:8px; }
 body .demo-cinema-page .detail-store-pill { display:inline-flex; align-items:center; min-height:36px; padding:0 14px; border:1px solid var(--d-line2); border-radius:999px; background:var(--d-elev); color:var(--d-t1,inherit); font:700 12px var(--d-font,inherit); text-decoration:none; white-space:nowrap; }
-.detail-store-pill:active { transform:scale(.97); }
+
 .detail-section:has(.detail-show-more) .detail-source-list { gap:0; }
 .detail-section:has(.detail-show-more) .detail-source-item { border:0; border-radius:0; background:none; border-bottom:1px solid var(--d-line,#ffffff14); padding-inline:0; }
 .detail-show-more { display:block; width:100%; margin-top:10px; padding:11px; border:1px solid var(--d-line2); border-radius:12px; background:var(--d-elev); color:var(--d-gold); font-weight:700; }
@@ -1010,3 +1009,44 @@ body[data-page="add"] .add-entry-number-grid .ios-number { display: grid; grid-t
 body[data-page="add"] .add-entry-number-grid .ios-number button { width: 38px; min-width: 0; padding: 0; }
 body[data-page="add"] .add-entry-number-grid .ios-number input { width: 100%; min-width: 0; padding: 0; text-align: center; }
 body[data-page="add"] .add-entry-number-grid .add-entry-field > label { display: block; margin-bottom: 8px; font-size: 11px; letter-spacing: .06em; }
+
+/* Recently deleted: bulk restore and delete */
+.trash-bulk { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-bottom:12px; }
+.trash-all { display:flex; align-items:center; gap:8px; margin-right:auto; min-height:40px; }
+.trash-all input, .trash-pick { width:20px; height:20px; accent-color:var(--accent); }
+.trash-pick { position:absolute; top:4px; left:4px; z-index:1; margin:0; }
+.trash-bulk button:disabled { opacity:.45; }
+
+/* Bloom (Settings → Appearance): the soft accent glow of the Steam charts page, on every page and link. */
+html[data-bloom=true]{--bloom:0 0 10px color-mix(in srgb,var(--accent) 75%,transparent)}
+html[data-bloom=true] body a:not(.button){text-shadow:var(--bloom)}
+html[data-bloom=true] body :is(h1,h2){text-shadow:0 0 14px color-mix(in srgb,var(--accent) 55%,transparent)}
+html[data-bloom=true] body :is(.watchlist-tabs,.detail-tabs,.stats-media-tabs,.screenmark-media-tabs,.explore-mode-tabs) button:is(.active,.on)::after,
+html[data-bloom=true] body .steam-tab.active::after{box-shadow:var(--bloom)}
+html[data-bloom=true] body :is(.status-tab.on,.screenmark-media-tabs .lens-tab.on,.header-type .lens-tab.on){text-shadow:var(--bloom);box-shadow:0 8px 12px -10px var(--accent)}
+html[data-bloom=true] body :is(.button.primary,.library-chip.active,.steam-chip.active,button.ios-pill.active,.entry-status-option.active,.ss-tab.is-active){box-shadow:0 0 14px color-mix(in srgb,var(--accent) 55%,transparent)}
+html[data-bloom=true] body .nav-button.active svg{filter:drop-shadow(0 0 6px var(--accent))}
+html[data-bloom=true] body .progress-line span,html[data-bloom=true] body .watchlist-card-progress i,html[data-bloom=true] body .library-row-bar i{box-shadow:var(--bloom)}
+
+/* Every tab bar marks the open tab with the same accent underline as the Steam page. */
+body .req-tabs button.active{box-shadow:inset 0 -2.5px 0 var(--accent)}
+
+body[data-reduced-motion="false"][data-card-anim="fade"] #page-content.page-route-enter :is(.watchlist-card, .profile-shelf, .profile-stat-card, .stats-reference-card, .discover-catalog-section, .detail-section, .detail-progress-card, .settings-section, .profile-hero) { animation-name: sp-fade; }
+body[data-reduced-motion="false"][data-card-anim="pop"] #page-content.page-route-enter :is(.watchlist-card, .profile-shelf, .profile-stat-card, .stats-reference-card, .discover-catalog-section, .detail-section, .detail-progress-card, .settings-section, .profile-hero) { animation-name: sp-pop; }
+
+/* Small controls keep their drawn size but get a larger tap area. */
+body .demo-cinema-page .progress-console .pc-step-group button,.log-filter-chip button,.discover-clear{position:relative}
+body .demo-cinema-page .progress-console .pc-step-group button::after{content:"";position:absolute;inset:-10px -2px}
+.log-filter-chip button::after{content:"";position:absolute;inset:-9px}
+.discover-clear::after{content:"";position:absolute;inset:-8px}
+.watchlist-card.is-poster-view .watchlist-check::after{content:"";position:absolute;inset:-8px}
+body[data-page="discover"] .discover-catalog-artwork .discover-catalog-add::after{content:"";position:absolute;inset:-8px}
+
+/* Steam filter sheet header (title and close). */
+body #steam-filter-dialog > header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px 10px}
+
+/* Badges off screen are not laid out or painted until scrolled to. */
+.achievements-page .ach-badge { content-visibility:auto; contain-intrinsic-size:auto 100px auto 150px; }
+.achievements-page .ach-section:nth-of-type(n+3) { content-visibility:auto; contain-intrinsic-size:auto 230px; }
+/* The number fields already sit in a card; no second box around them. */
+body[data-page="add"] .add-entry-form .add-entry-number-grid { padding:0; border:0; border-radius:0; background:none; box-shadow:none; }

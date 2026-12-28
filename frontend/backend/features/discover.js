@@ -412,6 +412,7 @@
     const clean = text => String(text || "").toLowerCase().replace(/[™®©]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
     const wanted = clean(query), rank = item => { const title = clean(item.title); return title === wanted ? 0 : title.startsWith(wanted + " ") || title.startsWith(wanted) ? 1 : 2; };
     const output = [...unique.values()].sort((a, b) => rank(a) - rank(b)).slice(0, 36);
+    await withSteamPortraits(output, settings);
     output.warnings = errors;
     return output;
   }
@@ -430,9 +431,30 @@
     if (!results.length && errors.length) throw new Error(errors.join("; "));
     const unique = new Map();
     for (const item of results) if (item?.title) unique.set(`${item.source}:${item.providerId || item.title.toLowerCase()}`, item);
-    return [...unique.values()].slice(0, 36);
+    const found = [...unique.values()].slice(0, 36);
+    await withSteamPortraits(found, settings);
+    return found;
   }
   // Suggestions for the empty Discover page: popular / new / upcoming lists from the enabled sources.
+  // Steam's search and featured lists only carry wide headers. Swap in the portrait capsule where the store has one,
+  // and keep the wide picture as the fallback.
+  async function withSteamPortraits(rows, settings) {
+    const wanted = rows.filter(row => row.source === "steamdb" && /^app:\d+$/.test(row.providerId) && !row.fallbackImage);
+    if (!wanted.length) return;
+    const input = encode(JSON.stringify({ ids: wanted.map(row => ({ appid: Number(row.providerId.slice(4)) })), context: { language: "english", country_code: "US" }, data_request: { include_assets: true } }));
+    let timer;
+    try {
+      const data = await Promise.race([requestJson(`https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=${input}`, settings), new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("timeout")), 4000); })]);
+      const assets = new Map((data?.response?.store_items || []).map(item => [`app:${item.appid}`, item.assets]));
+      wanted.forEach(row => {
+        const found = assets.get(row.providerId), file = found?.library_capsule_2x || found?.library_capsule;
+        if (!file || !found.asset_url_format) return;
+        row.fallbackImage = row.image;
+        row.image = `https://shared.akamai.steamstatic.com/store_item_assets/${found.asset_url_format.replace("${FILENAME}", file)}`;
+      });
+    } catch (_) { /* the wide pictures stay */ }
+    finally { clearTimeout(timer); }
+  }
   async function trending(category, settings = {}, sourceKey = "") {
     const enabled = new Set(metadata.available(category, settings).map(source => source.key));
     const want = key => enabled.has(key) && (!sourceKey || sourceKey === key);
@@ -489,6 +511,7 @@
     const sections = collected.filter(section => section.items.length);
     if (!sections.length && (errors.length || pending)) throw new Error(errors[0] || "Suggestion sources are taking too long. Try a search above.");
     sections.warnings = [...errors, ...(pending ? [`${pending} source(s) still responding.`] : [])];
+    await withSteamPortraits(sections.flatMap(section => section.items), settings);
     return sections;
   }
   function clearSourceCooldown(sourceKey) {

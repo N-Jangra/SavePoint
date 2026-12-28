@@ -22,7 +22,7 @@ test("app.js only reaches isImageObjectUrlAvailable through the backend object",
 
 test("background folder work yields to on-screen loads", () => {
   assert.match(backend, /async function yieldToForeground\(/);
-  assert.match(backend, /await yieldToForeground\(\);\s*await syncItem\(itemQueue\.shift\(\)\)/);
+  assert.match(backend, /await yieldToForeground\(\);[\s\S]{0,200}await syncItem\(next\)/);
   assert.match(backend, /loadItemImages\(artworkItem, \{ background: true \}\)/);
   assert.match(app, /hydrate\(clones, undefined, \{ background: true \}\)/);
 });
