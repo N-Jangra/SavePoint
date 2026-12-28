@@ -31,7 +31,7 @@
       : localPortrait || localThumbnail || item.localImageData?.image || item.localImageData?.["cachedDetails.portraitImage"] || item.cachedDetails?.portraitImage || item.image;
     const localPending = Boolean(!item.customCover && (useLandscape ? !localLandscape : !localPortrait && !localThumbnail) && (item.thumbnailPath || item.localImageFiles?.length));
     const showArtwork = prefs.showThumbnails && Boolean(thumbnail || localPending);
-    const art = `${showArtwork ? `<img data-deferred-image data-lazy-src="${esc(thumbnail || "")}"${localPending ? ` data-local-item-id="${esc(item.id)}" data-local-image-mode="${useLandscape ? "landscape" : "portrait"}"` : ""} alt="" loading="lazy" decoding="async" fetchpriority="low" onerror="this.hidden=true;this.nextElementSibling.hidden=false">` : ""}<span class="item-art-fallback" aria-hidden="true"${showArtwork ? " hidden" : ""}>${esc(cat?.icon || "✦")}</span>`;
+    const art = `${showArtwork ? `<img data-deferred-image data-lazy-src="${esc(thumbnail || "")}"${localPending ? ` data-local-item-id="${esc(item.id)}" data-local-image-mode="${useLandscape ? "landscape" : "portrait"}"` : ""} alt="" loading="lazy" decoding="async" fetchpriority="low" data-onerror="show-next">` : ""}<span class="item-art-fallback" aria-hidden="true"${showArtwork ? " hidden" : ""}>${esc(cat?.icon || "✦")}</span>`;
     const accent = prefs.categoryColors[item.category] || cat?.color || prefs.mainColor;
     const actions = prefs.dashboardRowActions === "quick"
       ? `<button type="button" class="card-quick-progress-button" data-action="progress" data-id="${esc(item.id)}" aria-label="Add progress to ${esc(item.title)}" title="Add progress to ${esc(item.title)}">＋</button>`

@@ -5,7 +5,7 @@
   const bar = (label, done, total, detail) => `<div class="thumbs-row"><div class="thumbs-row-head"><strong>${label}</strong><span>${done} / ${total}</span></div><div class="thumbs-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct(done, total)}"><span style="width:${pct(done, total)}%"></span></div>${detail ? `<small>${detail}</small>` : ""}</div>`;
   window.SplitAppPages.thumbnails = context => {
     const esc = context.esc, job = context.thumbJob;
-    if (!job) return `<section class="sync-page thumbs-page"><p>Loading…</p></section>`;
+    if (!job) return `<section class="sync-page thumbs-page">${window.SplitAppSkeleton?.html("rows") || "<p>Loading…</p>"}</section>`;
     const title = { idle: "Ready", posters: "Refreshing posters", sources: "Refreshing linked sources", media: "Saving media and achievements", folder: "Saving to the folder", packs: "Building art packs", done: "Finished", stopped: "Stopped", failed: "Failed" }[job.phase] || job.phase;
     const label = job.phase === "idle" ? "Start refresh" : "Run again";
     const heading = `<header class="detail-page-heading analytics-page-heading"><a class="detail-back" href="#profile"><span aria-hidden="true">‹</span> Back</a><strong>Thumbnails</strong>${job.running

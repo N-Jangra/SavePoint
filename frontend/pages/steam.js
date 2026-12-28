@@ -8,7 +8,7 @@
     const count = value => Number(value || 0).toLocaleString();
     const compact = value => value >= 1e6 ? `${(value / 1e6).toFixed(2)}M` : value >= 1e3 ? `${Math.round(value / 1e3)}K` : String(value);
     const fallback = id => `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${id}/header.jpg`;
-    const thumb = (id, image) => `<span class="steam-thumb"><img src="${esc(image || fallback(id))}" alt="" loading="lazy" decoding="async" data-fallback="${esc(fallback(id))}" onerror="if(this.dataset.fallback&&this.src!==this.dataset.fallback){this.src=this.dataset.fallback}else{this.hidden=true}"></span>`;
+    const thumb = (id, image) => `<span class="steam-thumb"><img src="${esc(image || fallback(id))}" alt="" loading="lazy" decoding="async" data-fallback="${esc(fallback(id))}" data-onerror="fallback"></span>`;
     const card = (row, inner) => `<button type="button" class="steam-card" data-steam-open="${esc(row.id)}" data-steam-title="${esc(row.name)}" data-steam-image="${esc(row.image || "")}" aria-label="Open ${esc(row.name)}">${inner}</button>`;
     const left = ts => { const d = Math.ceil((ts * 1000 - Date.now()) / 86400000); return d > 0 ? `Ends in ${d}d` : "Ends today"; };
     const shortDate = row => new Date(row.date * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric" });
@@ -75,12 +75,12 @@
     let body;
     if (!source && !state.error) body = Array.from({ length: 8 }, () => `<div class="steam-card steam-skeleton" aria-hidden="true"><i class="sk-thumb"></i><span class="steam-info"><i class="sk-line"></i><i class="sk-line short"></i></span><i class="sk-price"></i></div>`).join("") + `<span class="sr-only" role="status">Loading from Steam…</span>`;
     else if (state.error && !source) body = `<p class="steam-note">${esc(state.error)}</p><button type="button" class="button secondary steam-retry" data-steam-refresh>Try again</button>`;
-    else if (!shown.length) body = `<p class="steam-note">${query || Object.keys(f).some(key => ["maxPrice", "minReviews"].includes(key) && f[key]) ? "No matches. Try loosening the filters." : "Nothing to show right now."}</p>`;
+    else if (!shown.length) body = `<p class="steam-note">${query || (state.tab === "charts" ? f.minPlayers : f.maxPrice || f.minReviews || f.maxReviews || f.minRating || (f.systems || []).length) ? "No matches. Try loosening the filters." : "Nothing to show right now."}</p>`;
     else if (dated) { let last = "", total = {}; matches.forEach(row => { const k = dayKey(row.date * 1000); total[k] = (total[k] || 0) + 1; }); body = shown.map(row => { const k = dayKey(row.date * 1000), head = k === last ? "" : `<div class="steam-group">${esc(new Date(row.date * 1000).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }))}<small>${total[k]}</small></div>`; last = k; return head + renderCard(row); }).join(""); }
     else body = shown.map(renderCard).join("");
     const pager = `<nav class="steam-pager" aria-label="Pages"><label class="steam-per-page"><span>Per page</span><select data-steam-per-page aria-label="Titles per page">${[10, 25, 50, 100].map(n => `<option value="${n}"${n === perPage ? " selected" : ""}>${n}</option>`).join("")}</select></label><div class="steam-pages"><button type="button" class="steam-pg" data-steam-page="${pageNo - 1}"${pageNo ? "" : " disabled"}>‹ Prev</button><span>${pageNo + 1} / ${pages}</span><button type="button" class="steam-pg" data-steam-page="${pageNo + 1}"${pageNo + 1 < pages ? "" : " disabled"}>Next ›</button></div></nav>`;
     const defaults = { type: "all" };
-    const activeCount = [f.currency, f.type !== defaults.type, (f.systems || []).length, f.maxPrice !== "" && f.maxPrice != null, f.minReviews, f.maxReviews, f.minRating, f.minPlayers].filter(Boolean).length;
+    const activeCount = (state.tab === "charts" ? [f.minPlayers] : [f.currency, f.type !== defaults.type, (f.systems || []).length, f.maxPrice !== "" && f.maxPrice != null, f.minReviews, f.maxReviews, f.minRating]).filter(Boolean).length;
     const fchip = (group, value, label, on) => `<button type="button" class="steam-chip steam-fchip${on ? " active" : ""}" data-steam-fchip="${group}" data-value="${value}" aria-pressed="${on}">${esc(label)}</button>`;
     const field = (label, inner) => `<label class="steam-field"><span>${label}</span>${inner}</label>`;
     const num = (name, value, ph) => `<input type="number" inputmode="numeric" min="0" name="${name}" placeholder="${ph}" value="${esc(value ?? "")}">`;

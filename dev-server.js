@@ -21,23 +21,25 @@ const MIME_TYPES = {
   ".mp4": "video/mp4",
   ".webm": "video/webm",
   ".ico": "image/x-icon",
+  ".woff2": "font/woff2",
   ".txt": "text/plain; charset=utf-8"
 };
 
+// Only pages served by this server may read its answers; other sites open in the same browser may not.
+function allowedOrigin(origin) {
+  try {
+    const parsed = new URL(origin);
+    return parsed.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname) && Number(parsed.port || 80) === currentPort ? parsed.origin : "";
+  } catch { return ""; }
+}
+
+// setHeader values set per request (below) are merged into every response.
 function corsHeaders() {
-  return {
-    "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Accept, Authorization, Client-ID, Content-Type, X-Auth-Token, X-HP-Key, X-HP-Val, X-Source-Cookie, X-Source-User-Agent",
-    "Cache-Control": "no-store"
-  };
+  return { "Cache-Control": "no-store", Vary: "Origin" };
 }
 
 function staticHeaders(contentType) {
   return {
-    "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Accept, Authorization, Client-ID, Content-Type, X-Auth-Token, X-HP-Key, X-HP-Val, X-Source-Cookie, X-Source-User-Agent",
     "Cache-Control": process.env.NODE_ENV === "production"
       ? "public, max-age=31536000, immutable"
       : "no-cache",
@@ -65,7 +67,7 @@ const ALLOWED_SOURCE_HOSTS = new Set(['store.steampowered.com', 'api.steampowere
 async function proxyRequest(targetUrl, req, res) {
   let target;
   try { target = new URL(targetUrl); } catch { sendJson(res, 400, { error: "Invalid source URL" }); return; }
-  if (target.protocol !== "https:" || target.username || target.password || !ALLOWED_SOURCE_HOSTS.has(target.hostname)) {
+  if (target.protocol !== "https:" || (target.port && target.port !== "443") || target.hash || target.username || target.password || !ALLOWED_SOURCE_HOSTS.has(target.hostname)) {
     sendJson(res, 403, { error: "This app cannot proxy that metadata source" }); return;
   }
   const isHowLongToBeat = target.hostname === "howlongtobeat.com";
@@ -93,6 +95,14 @@ async function proxyRequest(targetUrl, req, res) {
 }
 
 const server = http.createServer(async (req, res) => {
+  const origin = allowedOrigin(req.headers.origin);
+  // A request from another site is refused outright, so it cannot even make the proxy fetch something.
+  if (req.headers.origin && !origin) { sendJson(res, 403, { error: "Forbidden" }); return; }
+  if (origin) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Accept, Authorization, Client-ID, Content-Type, X-Auth-Token, X-HP-Key, X-HP-Val, X-Source-Cookie, X-Source-User-Agent");
+  }
   if (req.method === "OPTIONS") {
     send(res, 204, corsHeaders(), "");
     return;

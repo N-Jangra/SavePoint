@@ -50,7 +50,7 @@
   const prefsDefaults = {
     splashStyle: "a", splashSize: 100, splashName: null,
     theme: "system", textSize: "normal", dateFormat: "auto", iconStyle: "inline", imageStorage: "all", artworkFormat: "both", artworkMaxEdge: 500, libraryMemory: "auto", detailCacheMode: "javascript", favoritesOnly: false, reduceMotion: false, animationSpeed: "normal", animationCustom: 100, animationEasing: "smooth", pageTransition: "rise", cardEntrance: "none", animationStagger: false, sheetAnimation: "slide", pressEffect: "shrink", hoverLift: false, navBounce: true, progressAnimation: true, skeletonShimmer: true, font: "system", mainColor: "#6355f8", categoryColors: {},
-    showSteamTab: false, showSidebar: true, showScrollbars: false, bottomBarStyle: "icon-color", bottomBarCorners: "sharp", bottomBarLabels: "icons-only", bottomBarBackground: "solid", bottomBarTransparency: 100, bottomBarLayout: "spread", navIcons: { games: "gamepad-2", discover: "compass", steam: "badge-percent", profile: "user-round" },
+    showSteamTab: false, showSidebar: true, showScrollbars: false, bloomEffect: false, bottomBarStyle: "icon-color", bottomBarCorners: "sharp", bottomBarLabels: "icons-only", bottomBarBackground: "solid", bottomBarTransparency: 100, bottomBarLayout: "spread", navIcons: { games: "gamepad-2", discover: "compass", steam: "badge-percent", profile: "user-round" },
     navLayoutVersion: 4, navBar: { order: ["games", "discover", "profile"], visible: { games: true, discover: true, profile: true } },
     metadataSourceOrder: ["howlongtobeat", "steamdb", "igdb", "rawg", "freetogame"], customSources: [],
     dashboardView: "list", dashboardDefaultCategory: "remember", dashboardDefaultPlatform: "all", dashboardPlatformFilter: "all", cardCorners: "rounded", dashboardDensity: "comfortable", dashboardGroupBy: "status", dashboardSort: "alphabetical-asc", dashboardStatusFilter: "all", dashboardRowActions: "menu", oneHandedMode: "off", tabletTwoColumn: true, showThumbnails: true, showRatings: true, showProgress: true, ratingFormat: "5-stars",
@@ -78,12 +78,12 @@
     mint: { mode:"light", background:"#e8f6ef", shell:"#effaf5", surface:"#fafffc", surface2:"#e2f2eb", line:"rgba(18,53,45,.13)", text:"#12352d", muted:"#5d7d70" }
   };
   const fontFamilies = {
-    system:"system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif", inter:"Inter,sans-serif", outfit:"Outfit,sans-serif",
+    system:"system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif", inter:"Inter,system-ui,sans-serif", outfit:"Outfit,system-ui,sans-serif",
     serif:"Georgia,'Times New Roman',serif", monospace:"ui-monospace,SFMono-Regular,Menlo,monospace", mono:"ui-monospace,SFMono-Regular,Menlo,monospace", rounded:"ui-rounded,'Arial Rounded MT Bold',sans-serif",
-    poppins:"Poppins,sans-serif", roboto:"Roboto,sans-serif", nunito:"Nunito,sans-serif", lato:"Lato,sans-serif", merriweather:"Merriweather,serif",
-    "jetbrains-mono":"'JetBrains Mono',monospace", "open-sans":"'Open Sans',sans-serif", montserrat:"Montserrat,sans-serif", oswald:"Oswald,sans-serif",
-    raleway:"Raleway,sans-serif", ubuntu:"Ubuntu,sans-serif", "playfair-display":"'Playfair Display',serif", "fira-sans":"'Fira Sans',sans-serif",
-    rubik:"Rubik,sans-serif", quicksand:"Quicksand,sans-serif", caveat:"Caveat,cursive"
+    poppins:"Poppins,system-ui,sans-serif", roboto:"Roboto,system-ui,sans-serif", nunito:"Nunito,system-ui,sans-serif", lato:"Lato,system-ui,sans-serif", merriweather:"Merriweather,system-ui,serif",
+    "jetbrains-mono":"'JetBrains Mono',system-ui,monospace", "open-sans":"'Open Sans',system-ui,sans-serif", montserrat:"Montserrat,system-ui,sans-serif", oswald:"Oswald,system-ui,sans-serif",
+    raleway:"Raleway,system-ui,sans-serif", ubuntu:"Ubuntu,system-ui,sans-serif", "playfair-display":"'Playfair Display',system-ui,serif", "fira-sans":"'Fira Sans',system-ui,sans-serif",
+    rubik:"Rubik,system-ui,sans-serif", quicksand:"Quicksand,system-ui,sans-serif", caveat:"Caveat,system-ui,cursive"
   };
   function safeLucideName(value, fallback = "circle") {
     const name = String(value || "");
@@ -131,7 +131,15 @@
   applyStatusOptions();
   const trashStorageKey = `${storageKey}_trash_v1`;
   const readTrash = () => { try { const rows = JSON.parse(localStorage.getItem(trashStorageKey) || "[]"); const fresh = (Array.isArray(rows) ? rows : []).filter(row => row?.item && Date.now() - Number(row.deletedAt) < 30 * 86400000); if (fresh.length !== rows.length) localStorage.setItem(trashStorageKey, JSON.stringify(fresh)); return fresh; } catch (_) { return []; } };
-  const writeTrash = rows => { try { localStorage.setItem(trashStorageKey, JSON.stringify(rows)); } catch (_) {} };
+  // localStorage is small (about 5 MB). Temporary blob links are dead after a restart, and fetched details can be
+  // fetched again, so they are what gets dropped when space runs out. Returns false when the rows still do not fit.
+  const writeTrash = rows => {
+    const lasting = (key, value) => typeof value === "string" && value.startsWith("blob:") || key === "localImageData" ? undefined : value;
+    for (const replacer of [lasting, (key, value) => key === "cachedDetails" ? undefined : lasting(key, value)]) {
+      try { localStorage.setItem(trashStorageKey, JSON.stringify(rows, replacer)); return true; } catch (_) {}
+    }
+    return false;
+  };
   let stored = {};
   // The complete library is mirrored in localStorage for migration/recovery,
   // but parsing that multi-megabyte value synchronously delays first paint.
@@ -172,6 +180,7 @@
     prefs.showSteamTab = prefs.showSteamTab === true;
     prefs.showSidebar = prefs.showSidebar !== false;
     prefs.showScrollbars = prefs.showScrollbars === true;
+    prefs.bloomEffect = prefs.bloomEffect === true;
     if (prefs.bottomBarBackground !== "transparent") prefs.bottomBarTransparency = 100;
     prefs.navIcons = { ...prefsDefaults.navIcons, ...(prefs.navIcons || {}) };
     // "Bookmark" was the old default icon for Explore. It reads as Saved/Favorites,
@@ -518,6 +527,7 @@
   }
   function persist(scope) {
     detectAchievementAwards();
+    window.SplitAppCompanion?.changed();
     localMutationRevision += 1;
     if (scope && typeof scope === "object") {
       (scope.ids || []).forEach(id => persistIds.add(String(id)));
@@ -666,6 +676,7 @@
     document.body.dataset.barCorners = "sharp";
     document.body.dataset.barLabels = prefs.bottomBarLabels;
     document.body.dataset.sidebar = prefs.showSidebar ? "shown" : "hidden";
+    document.documentElement.dataset.bloom = prefs.bloomEffect === true ? "true" : "false";
     document.documentElement.dataset.showScrollbars = prefs.showScrollbars === true ? "true" : "false";
     window.Capacitor?.Plugins?.ScrollbarControl?.setEnabled?.({ enabled: prefs.showScrollbars === true }).catch(() => {});
     document.body.dataset.barLayout = prefs.bottomBarLayout;
@@ -690,7 +701,7 @@
     document.documentElement.style.setProperty("--item-art-height", prefs.thumbnailSize === "small" ? "58px" : prefs.thumbnailSize === "large" ? "88px" : "72px");
     document.documentElement.style.setProperty("--discover-art-height", prefs.thumbnailSize === "small" ? "110px" : prefs.thumbnailSize === "large" ? "190px" : "150px");
     const speedMs = prefs.reduceMotion || prefs.animationSpeed === "off" ? 0 : prefs.animationSpeed === "fast" ? 100 : prefs.animationSpeed === "slow" ? 320 : prefs.animationSpeed === "custom" ? Math.round(180 * Math.max(25, Math.min(300, Number(prefs.animationCustom) || 100)) / 100) : 180;
-    document.documentElement.style.setProperty("--speed", `${speedMs}ms`);
+    document.documentElement.style.setProperty("--speed", `${document.documentElement.dataset.lowend === "true" ? Math.min(speedMs, 120) : speedMs}ms`);
     const easing = { smooth: ["cubic-bezier(.2,.7,.2,1)", "cubic-bezier(.32,.72,0,1)"], spring: ["cubic-bezier(.32,.72,0,1)", "cubic-bezier(.32,.72,0,1)"], bouncy: ["cubic-bezier(.34,1.56,.64,1)", "cubic-bezier(.34,1.56,.64,1)"], linear: ["linear", "linear"] }[prefs.animationEasing] || ["cubic-bezier(.2,.7,.2,1)", "cubic-bezier(.32,.72,0,1)"];
     document.documentElement.style.setProperty("--ease-out", easing[0]); document.documentElement.style.setProperty("--ease-spring", easing[1]);
     Object.entries({ pageAnim: prefs.pageTransition || "slide", cardAnim: prefs.cardEntrance || "rise", stagger: prefs.animationStagger !== false, sheetAnim: prefs.sheetAnimation || "slide", press: prefs.pressEffect || "shrink", hoverLift: prefs.hoverLift === true, navBounce: prefs.navBounce !== false, progressAnim: prefs.progressAnimation !== false, shimmer: prefs.skeletonShimmer !== false }).forEach(([key, value]) => { document.body.dataset[key] = String(value); });
@@ -720,13 +731,15 @@
     // Steam sits fixed in the third place, just before the last button (Profile).
     const barOrder = prefs.navBar.order.filter(key => key !== "steam" && prefs.navBar.visible[key] !== false);
     if (prefs.showSteamTab) barOrder.splice(Math.max(0, barOrder.length - 1), 0, "steam");
-    bar.innerHTML = barOrder.map(key => {
+    const markup = barOrder.map(key => {
       const item = byKey.get(key); if (!item) return "";
       const icon = prefs.navIcons[key] || item.icon;
       const iconMarkup = key === "dashboard" && icon === "controller" ? '<img src="icons/controller.svg" alt="">' : `<i data-lucide="${safeLucideName(icon)}"></i>`;
       const current = navKeyFor() === item.key;
       return `<button data-page="${item.key}" class="nav-button${current ? " active" : ""}" aria-current="${current ? "page" : "false"}" aria-label="${esc(item.label)}"><span class="nav-icon" aria-hidden="true">${iconMarkup}</span><span>${esc(item.label)}</span></button>`;
     }).join("");
+    // Rewriting identical markup makes the icons flash; the highlight is updated by syncPageNavigation.
+    if (markup !== bar.lastMarkup) { bar.innerHTML = markup; bar.lastMarkup = markup; }
   }
   function renderSidebar() {
     const sidebar = $("#sidebar-nav");
@@ -757,7 +770,7 @@
   const sessionUiKey = `${config.key}_session_ui_v1`;
   const scrollKey = () => page === "settings" ? `settings/${settingsGroup || ""}` : page === "details" ? `details/${detailItemId || ""}` : page;
   const rememberScroll = () => scrollMemory.set(scrollKey(), window.scrollY);
-  try { history.scrollRestoration = "manual"; } catch (_) {}
+  try { window.history.scrollRestoration = "manual"; } catch (_) {}
   const restoreScroll = () => {
     if (page === "achievements") { window.scrollTo({ top: 0, behavior: "auto" }); return; }
     const top = scrollMemory.get(scrollKey()) || 0;
@@ -783,6 +796,43 @@
     }
   }, { passive: true });
   window.addEventListener("pagehide", saveSessionUi);
+  // One press effect for every control: it dips while held and springs back on release. It animates the independent
+  // "scale" property, which runs on the compositor and leaves whatever transform an element already has alone.
+  // The dip waits a moment, so starting a scroll on a card or row does not make it flinch.
+  const pressable = "button, [role=button], a.button, a.demo-poster-open, summary, .item-card, .watchlist-card, .profile-poster, .discover-catalog-card, .profile-stat-card, .stats-reference-table-row, .stats-overview-tile, .stats-destination, .steam-card, .mix-row";
+  let pressed = null;
+  const dip = state => { state.animation = state.element.animate([{ scale: 1 }, { scale: state.depth }], { duration: 90, easing: "ease-out", fill: "forwards" }); };
+  function releasePress(event) {
+    if (!pressed) return;
+    const state = pressed;
+    pressed = null;
+    clearTimeout(state.timer);
+    // A tap shorter than the delay still answers; a scroll (pointercancel) stays still.
+    if (!state.animation && event?.type !== "pointerup") return;
+    const from = state.animation ? state.depth : 1 - (1 - state.depth) * .7;
+    state.animation?.cancel();
+    state.element.animate([{ scale: from }, { scale: 1 }], { duration: 260, easing: "cubic-bezier(.3,1.5,.5,1)" });
+  }
+  document.addEventListener("pointerdown", event => {
+    releasePress();
+    const style = prefs.pressEffect || "shrink";
+    if (style === "none" || prefs.reduceMotion || prefs.animationSpeed === "off" || event.button > 0) return;
+    const element = event.target.closest?.(pressable);
+    if (!element?.animate || element.disabled) return;
+    // Wide rows move less than small buttons, so both read as the same amount of travel.
+    const travel = element.offsetWidth > 240 ? .025 : .06;
+    pressed = { element, depth: 1 - (style === "soft" ? travel / 2.5 : travel), animation: null };
+    const state = pressed;
+    state.timer = setTimeout(() => dip(state), 60);
+  }, { passive: true });
+  ["pointerup", "pointercancel", "dragstart"].forEach(type => document.addEventListener(type, releasePress, { passive: true }));
+  // Marks artwork as arrived so its placeholder tint is dropped (load and error do not bubble).
+  ["load", "error"].forEach(type => document.addEventListener(type, event => { const image = event.target;
+    if (image?.tagName !== "IMG") return;
+    image.dataset.loaded = "true";
+    // A wide picture standing in for missing portrait art is shown whole rather than cropped to a sliver.
+    image.dataset.shape = image.naturalWidth > image.naturalHeight * 1.15 ? "wide" : "tall";
+  }, true));
   document.addEventListener("visibilitychange", () => { if (document.hidden) saveSessionUi(); else { lastVisibleScrollHash = location.hash || "#games"; lastVisibleScrollY = Math.max(0, Math.round(window.scrollY || 0)); } });
   function goto(next, updateHistory = true, back = false) {
     // Leaving a settings sub-page: forget where it was scrolled so opening it again starts at the top.
@@ -815,6 +865,7 @@
       const status = new URLSearchParams(nextQuery).get("status") || "";
       if (libraryRouteStatuses.has(status)) libraryState.status = status;
       else if (!back) libraryState.status = "all";
+      if (!back) libraryState.pickedStatus = false;
       libraryState.favorites = false;
     }
     if (updateHistory) historyPush();
@@ -1108,9 +1159,13 @@
     if (need.length && window.SplitAppIDB?.getThumbs) {
       try {
         const sigByKey = new Map(need);
-        (await window.SplitAppIDB.getThumbs(need)).forEach(([key, blob]) => {
+        // Each new blob link blocks for a few milliseconds, so yield between small groups.
+        let made = 0;
+        for (const [key, blob] of await window.SplitAppIDB.getThumbs(need)) {
+          if (made && made % 4 === 0) await new Promise(resolve => setTimeout(resolve, 0));
+          made++;
           found.set(key, rememberThumbUrl(key, sigByKey.get(key), URL.createObjectURL(blob)));
-        });
+        }
       } catch (_) {}
     }
     return found;
@@ -1768,7 +1823,7 @@
     }
     available.forEach(node => { node.querySelectorAll?.("img[data-deferred-image]").forEach(image => deferredImageObserver?.unobserve(image)); node.remove(); });
     window.lucide?.createIcons({ root: grid, attrs: { "aria-hidden": "true" } });
-    created.forEach(node => observeDeferredImages(node));
+    observeDeferredImages(created);
     trackPosterLoading(grid.parentElement || grid);
     prioritizeVisibleGridImages(grid);
     return true;
@@ -1836,9 +1891,9 @@
       wanted.forEach(({ image, key }) => { const url = found.get(key); if (url && image.isConnected && !image.hasAttribute("src")) { image.decoding = "sync"; setDeferredImageSource(image, url); } });
     }, 0);
   }
+  // Takes one root or a list of them. A list is measured in one pass; one call per tile would force a layout for each tile.
   function observeDeferredImages(root = document) {
-    if (!root?.querySelectorAll) return;
-    const images = [...root.querySelectorAll("img[data-deferred-image]")].filter(image => !image.hasAttribute("src"));
+    const images = [root].flat().flatMap(node => [...(node?.querySelectorAll?.("img[data-deferred-image]") || [])]).filter(image => !image.hasAttribute("src"));
     if (!images.length) return;
     if (!window.IntersectionObserver) { images.forEach(activateDeferredImage); return; }
     if (!deferredImageObserver) {
@@ -1897,7 +1952,28 @@
   // swapping the grid recreates every poster <img>, which blanks and reloads all thumbnails (the visible "blink").
   const STABLE_RENDER_PAGES = new Set(["dashboard", "library", "games", "profile", "favorites"]);
   let lastPageHtml = "", lastPageHtmlRoute = "";
+  let routeEnterTimer = 0;
+  // The Games tab that is not showing, built ahead while the app is idle. Any full render makes it stale.
+  const gamesPanels = new Map();
+  let gamesPrebuild = 0;
+  function prebuildGamesTab() {
+    clearTimeout(gamesPrebuild);
+    gamesPrebuild = setTimeout(() => {
+      if (page !== "games" || libraryLoading) return;
+      const other = gamesTab === "ongoing" ? "upcoming" : "ongoing";
+      const template = document.createElement("template");
+      template.innerHTML = window.SplitAppPages.games({ ...pageContext(), gamesTab: other }).trim();
+      const node = template.content.firstElementChild;
+      if (!node) return;
+      window.lucide?.createIcons({ root: node, attrs: { "aria-hidden": "true" } });
+      node.style.display = "none";
+      $("#page-content").appendChild(node);
+      gamesPanels.set(other, node);
+    }, 400);
+  }
   function render() {
+    gamesPanels.clear();
+    if (page === "games") prebuildGamesTab();
     document.body.dataset.page = page;
     paintTransferFab();
     { const fab = document.getElementById("sync-fab"); if (fab) fab.hidden = !syncJob || syncJob.fabHidden || page === "sync" || page === "add"; }
@@ -1937,9 +2013,15 @@
     const openPageDialogs = preservePageState ? [...content.querySelectorAll("dialog[open]")].map(dialog => dialog.id).filter(Boolean) : [];
     if (route !== renderedRoute) {
       content.classList.remove("page-route-enter");
+      // Drop the outgoing page first, so the reflow below does not restyle a page that is about to be thrown away.
+      content.querySelectorAll("[data-video-src]").forEach(card => card._hls?.destroy());
+      content.replaceChildren();
       if (!prefs.reduceMotion && prefs.animationSpeed !== "off") {
         void content.offsetWidth;
         content.classList.add("page-route-enter");
+        // Drop the class once the entrance is over, so later re-renders of this page do not replay it.
+        clearTimeout(routeEnterTimer);
+        routeEnterTimer = setTimeout(() => content.classList.remove("page-route-enter"), 900);
       }
       if (renderedRoute !== null) inAppNav = true;
       // The Sync page's Back returns to wherever it was opened from (Home via the floating button, Settings → Metadata Sync, a game…).
@@ -1950,12 +2032,14 @@
     const context = pageContext();
     if (page === "dashboard") context.dashboardSortedItems = dashboardSortedItems(context);
     const keepScrollY = preservePageState && (page === "dashboard" || page === "sync") ? window.scrollY : null;
-    const nextHtml = window.SplitAppPages[page](context);
+    const nextHtml = window.SplitAppSkeleton?.forLoading(page, libraryLoading && !items.length) || window.SplitAppPages[page](context);
     if (preservePageState && STABLE_RENDER_PAGES.has(page) && lastPageHtmlRoute === route && nextHtml === lastPageHtml && content.firstElementChild && !content.querySelector("[data-virtual-grid]")) {
       observeDeferredImages(content); // the observer was disconnected above; pending posters keep loading
       return;
     }
     lastPageHtml = STABLE_RENDER_PAGES.has(page) ? nextHtml : ""; lastPageHtmlRoute = STABLE_RENDER_PAGES.has(page) ? route : "";
+    // Stop trailer streams before their cards are thrown away, or they keep downloading.
+    content.querySelectorAll("[data-video-src]").forEach(card => card._hls?.destroy());
     content.innerHTML = nextHtml;
     if (page === "setup" && !setupStarted) beginSetup(); else if (page !== "setup") setupStarted = false;
     if (selectMode) { if (page !== "dashboard" && page !== "library") exitSelectMode(); else applySelectionUI(); }
@@ -2430,6 +2514,7 @@
   function applySelectedFolderData(selected) {
     items = Array.isArray(selected.items) ? selected.items.filter(item => config.categories.some(category => category.key === item.category)) : [];
     history = Array.isArray(selected.history) ? selected.history : [];
+    selected = { ...selected, preferences: window.SplitAppBackend?.keepSecrets?.(selected.preferences, prefs) ?? selected.preferences };
     if (selected.loadedFromFolder) {
       Object.keys(prefs).forEach(key => delete prefs[key]);
       Object.assign(prefs, JSON.parse(JSON.stringify(prefsDefaults)));
@@ -2507,6 +2592,14 @@
       thumbUrlCache.clear(); thumbKeyIndex.clear(); staleThumbGenerations.clear();
     }
   }
+  // Clearing also removes the folders in the selected storage folder, so write a copy first under
+  // its own name, where no later backup overwrites it.
+  async function safetyCopy(reason) {
+    if (!nativeAndroid || !window.SplitAppBackend?.exportLibrary || !items.length) return true;
+    const saved = await exportList({ silent: true, label: `before-${reason}-${Date.now()}` });
+    if (saved) return true;
+    return appConfirm("A safety backup could not be saved, so these games could not be recovered. Delete anyway?", { title: "No backup", confirmLabel: "Delete anyway", danger: true });
+  }
   async function runStorageAction(action) {
     if (action === "art-pack-backfill") {
       if (packBackfill.running) { packBackfill.stop = true; paintPackBackfill(); return; }
@@ -2522,11 +2615,13 @@
       await clearLogKind(action === "clear-logcat" ? "logcat" : "history"); render(); toast(`${label[0].toUpperCase()}${label.slice(1)} cleared.`); return;
     }
     if (action === "clear-data") {
-      if (!(await appConfirm("Clear all tracked games and activity history from this device?", { title: "Clear tracked data", confirmLabel: "Clear", danger: true }))) return;
+      if (!(await appConfirm("Clear all tracked games and activity history from this device and from the selected storage folder?", { title: "Clear tracked data", confirmLabel: "Clear", danger: true }))) return;
+      if (!(await safetyCopy("clear"))) return;
       logChange("cleared", `Cleared all tracked data (${items.length} games)`, items.map(item => item.id)); items = []; history = []; persist(); render(); toast("Tracked data cleared."); return;
     }
     if (action === "factory-reset") {
-      if (!(await appConfirm("Factory reset SavePoint? This removes your library, settings, and app cache from this device.", { title: "Factory reset", confirmLabel: "Reset", danger: true }))) return;
+      if (!(await appConfirm("Factory reset SavePoint? This removes your library, settings, and app cache from this device, and its folders from the selected storage folder.", { title: "Factory reset", confirmLabel: "Reset", danger: true }))) return;
+      if (!(await safetyCopy("reset"))) return;
       await clearAppCaches("temporary");
       localStorage.removeItem(`${storageKey}_log`);
       try { await window.Capacitor?.Plugins?.EncryptedStore?.clearState?.(); } catch (_) {}
@@ -2562,11 +2657,23 @@
     updateProgressLabel(item?.category || config.categories[0]?.key);
     setTimeout(() => $("#item-form")?.elements.title.focus(), 50);
   }
+  // Uploaded covers are saved inside the library database, so keep them small.
+  async function shrinkCover(source) {
+    try {
+      const picture = new Image(); picture.src = source; await picture.decode();
+      const scale = Math.min(1, 900 / Math.max(picture.width, picture.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(picture.width * scale); canvas.height = Math.round(picture.height * scale);
+      canvas.getContext("2d").drawImage(picture, 0, 0, canvas.width, canvas.height);
+      const smaller = canvas.toDataURL("image/webp", 0.85);
+      return smaller.length < source.length ? smaller : source;
+    } catch (_) { return source; }
+  }
   function readAddImage(file) {
     if (!file || !file.type.startsWith("image/")) return;
     const reader = new FileReader();
-    reader.onload = () => {
-      const image = String(reader.result || "");
+    reader.onload = async () => {
+      const image = await shrinkCover(String(reader.result || ""));
       const field = $("#item-form")?.elements.image;
       const preview = $("[data-add-image-preview]");
       if (field) field.value = image;
@@ -2589,7 +2696,7 @@
       const currentBox = $("#add-metadata-results"), currentMessage = $("#add-metadata-message");
       if (!currentBox || !currentMessage) return;
       currentBox._results = results;
-      currentBox.innerHTML = results.slice(0, 16).map((result, index) => `<article class="add-metadata-result"><span class="add-metadata-art">${result.image ? `<img data-deferred-image data-lazy-src="${esc(result.image)}" alt="" loading="lazy" decoding="async" fetchpriority="low" onerror="this.hidden=true;this.nextElementSibling.hidden=false">` : ""}<i data-lucide="gamepad-2" aria-hidden="true"${result.image ? " hidden" : ""}></i></span><div><strong>${esc(result.title)}</strong><small>${esc(result.source)}${result.year ? ` · ${esc(result.year)}` : ""}${result.subtitle ? ` · ${esc(result.subtitle)}` : ""}</small><p>${esc(result.description || "")}</p></div><button class="button secondary small" type="button" data-add-metadata-index="${index}">Use</button></article>`).join("");
+      currentBox.innerHTML = results.slice(0, 16).map((result, index) => `<article class="add-metadata-result"><span class="add-metadata-art">${result.image ? `<img data-deferred-image data-lazy-src="${esc(result.image)}" alt="" loading="lazy" decoding="async" fetchpriority="low" data-onerror="show-next">` : ""}<i data-lucide="gamepad-2" aria-hidden="true"${result.image ? " hidden" : ""}></i></span><div><strong>${esc(result.title)}</strong><small>${esc(result.source)}${result.year ? ` · ${esc(result.year)}` : ""}${result.subtitle ? ` · ${esc(result.subtitle)}` : ""}</small><p>${esc(result.description || "")}</p></div><button class="button secondary small" type="button" data-add-metadata-index="${index}">Use</button></article>`).join("");
       window.lucide?.createIcons({ root: currentBox, attrs: { "aria-hidden": "true" } });
       observeDeferredImages(currentBox);
       currentMessage.textContent = results.length
@@ -2690,7 +2797,9 @@
     const form = event.currentTarget; const data = new FormData(form); const id = data.get("id");
     const old = itemById(id); const key = data.get("category") || old?.category || config.categories[0]?.key;
     const image = String(data.get("image") || "");
-    const entry = { ...old, id: id || crypto.randomUUID(), title: String(data.get("title")).trim(), category: key, status: data.get("status") || defaultStatus(key), progress: Math.max(0, Number(data.get("progress")) || 0), rating: Number(data.get("rating")) || 0, goal: Math.max(0, Number(data.get("goal")) || 0), image, ...(image.startsWith("data:image/") ? { localThumbnailData: image } : {}), description: String(data.get("description") || "").trim(), metadataSource: String(data.get("metadataSource") || ""), providerId: String(data.get("providerId") || ""), url: String(data.get("url") || ""), year: String(data.get("year") || ""), createdAt: old?.createdAt || Date.now(), updatedAt: Date.now() };
+    const entry = { ...old, id: id || crypto.randomUUID(), title: String(data.get("title")).trim(), category: key, status: data.get("status") || defaultStatus(key), progress: Math.max(0, Number(data.get("progress")) || 0), rating: Number(data.get("rating")) || 0, goal: Math.max(0, Number(data.get("goal")) || 0), image, uploadedCover: image.startsWith("data:image/"), ...(image.startsWith("data:image/") ? { localThumbnailData: image } : {}), description: String(data.get("description") || "").trim(), metadataSource: String(data.get("metadataSource") || ""), providerId: String(data.get("providerId") || ""), url: String(data.get("url") || ""), year: String(data.get("year") || ""), createdAt: old?.createdAt || Date.now(), updatedAt: Date.now() };
+    const franchise = String(data.get("franchise") || "").trim();
+    if (franchise === String(entry.facts?.franchise || "")) delete entry.franchise; else entry.franchise = franchise;
     if (!entry.title) return;
     if (entry.status === "Completed" && old?.status !== "Completed") {
       const target = await chooseCompletionTarget(entry);
@@ -2705,8 +2814,9 @@
     if (!old && key === "game" && !startSyncJob([entry])) enrichLibraryEntryWithMix(entry, { ...entry, source: entry.metadataSource }, "Add Game");
   }
   async function saveAddForm(form) {
-    if (!form?.isConnected || !form.reportValidity()) return;
-    await saveItem({ currentTarget: form });
+    if (!form?.isConnected || !form.reportValidity() || form.dataset.saving) return;
+    form.dataset.saving = "1"; // a second tap while saving would add the game twice
+    try { await saveItem({ currentTarget: form }); } finally { delete form.dataset.saving; }
   }
   async function updateProgress(id) {
     const item = itemById(id); if (!item) return;
@@ -2721,7 +2831,7 @@
     const exists = id != null && items.some(entry => String(entry.id) === String(id));
     const removedEntry = exists ? items.find(entry => String(entry.id) === String(id)) : null;
     const removedIndex = removedEntry ? items.indexOf(removedEntry) : -1, removedCopy = removedEntry ? cloneJson(removedEntry) : null;
-    if (exists) { backupBeforeBulk(); const trash = readTrash(); trash.unshift({ item: removedCopy, index: removedIndex, deletedAt: Date.now() }); writeTrash(trash); logChange("removed", `Deleted ${removedEntry?.title || "a game"}`, [id]); }
+    if (exists) { backupBeforeBulk(); const trash = readTrash(); trash.unshift({ item: removedCopy, index: removedIndex, deletedAt: Date.now() }); if (!writeTrash(trash)) { toast("Recently deleted is full, so nothing was deleted. Empty it in Settings and try again."); return; } logChange("removed", `Deleted ${removedEntry?.title || "a game"}`, [id]); }
     if (exists) items = items.filter(entry => String(entry.id) !== String(id));
     const requestedPage = returnPage === "details" ? detailReturnPage : returnPage;
     const destination = requestedPage && requestedPage !== "details" && requestedPage in titles ? requestedPage : "dashboard";
@@ -2789,7 +2899,7 @@
   }
   function discoverCardArtwork(image) {
     const hasImage = Boolean(image);
-    return `<div class="discover-card-art">${hasImage ? `<img data-deferred-image data-lazy-src="${esc(image)}" alt="" loading="lazy" decoding="async" fetchpriority="low" onerror="this.hidden=true;this.nextElementSibling.hidden=false">` : ""}<span class="discover-art-fallback" aria-hidden="true"${hasImage ? " hidden" : ""}><i data-lucide="gamepad-2"></i></span></div>`;
+    return `<div class="discover-card-art">${hasImage ? `<img data-deferred-image data-lazy-src="${esc(image)}" alt="" loading="lazy" decoding="async" fetchpriority="low" data-onerror="show-next">` : ""}<span class="discover-art-fallback" aria-hidden="true"${hasImage ? " hidden" : ""}><i data-lucide="gamepad-2"></i></span></div>`;
   }
   const normalizeLibraryTitle = value => String(value || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   let libraryMatchIndex = null;
@@ -3002,7 +3112,8 @@
     if (!box) return;
     const enabledState = (window.SplitAppSources?.available?.(category, prefs) || []).map(source => source.key).sort().join(",");
     const keyState = Object.keys(prefs.apiKeys || {}).filter(key => String(prefs.apiKeys[key] || "").trim()).sort().join(",");
-    const cacheKey = `${sourceKey}|${category}|${keyState}|${enabledState}`;
+    // "art2": suggestions saved before portrait art was added are fetched again.
+    const cacheKey = `${sourceKey}|${category}|${keyState}|${enabledState}|art2`;
     const cachedRecord = suggestionsCache?.key === cacheKey ? suggestionsCache.record : await readDiscoverSuggestions(cacheKey, sourceKey, category);
     const offline = prefs.metadataMode === "offline" || !navigator.onLine;
     let sections = cachedDiscoverSections(cachedRecord, { forceRefresh, offline });
@@ -3466,7 +3577,7 @@
     current.description = loaded.description || current.description;
     current.year = loaded.year || current.year;
     current.url = loaded.url || current.url;
-    current.image = current.customCover || current.localThumbnailData || loaded.portraitImage || loaded.image || current.image;
+    current.image = current.customCover || (/^data:/.test(current.localThumbnailData || "") ? current.localThumbnailData : "") || loaded.portraitImage || loaded.image || current.image;
     current.backdrop = loaded.landscapeImage || loaded.backgroundImage || current.backdrop;
     applyDefaultGoal(current); ensureCoverGallery(current);
     current.updatedAt = Date.now();
@@ -3517,7 +3628,7 @@
       }
       if (page === "details" && String(detailItemId) === itemId) { detailData = loaded; detailLoading = false; render(); }
       updateDiscoverLibraryActions();
-      if (page === "dashboard") patchDashboardCard(itemId);
+      if (page === "library") patchDashboardCard(itemId);
       else if (page === "discover" || page === "mix") render();
       return loaded;
     })().catch(error => {
@@ -3532,7 +3643,7 @@
   function paintMixResults() {
     const box = $("#mix-results"), message = $("#mix-message"); if (!box) return;
     const rows = mixCache?.results || [];
-    box.innerHTML = rows.map((row, index) => { const saved = findLibraryMatch({ ...row, category: config.categories[0].key }); return `<li class="mix-row"><button type="button" class="mix-result-main" data-mix-open="${index}" aria-label="View details for ${esc(row.title)}"><span class="mix-row-art">${row.image ? `<img data-deferred-image data-lazy-src="${esc(row.image)}" alt="" loading="lazy" decoding="async" fetchpriority="low" onerror="this.hidden=true;this.nextElementSibling.hidden=false">` : ""}<i data-lucide="gamepad-2" aria-hidden="true"${row.image ? " hidden" : ""}></i></span><span class="mix-row-copy"><strong>${esc(row.title)}</strong><small>${row.year ? esc(row.year) : "Game"}</small><span class="mix-row-sources">${mixChips(row.sources)}</span></span></button><button type="button" class="button ${saved ? "secondary" : "primary"} small" data-mix-add="${index}" aria-label="${saved ? "Already in your library" : `Add ${esc(row.title)} to library`}"${saved ? " disabled" : ""}><i data-lucide="${saved ? "check" : "plus"}" aria-hidden="true"></i><span>${saved ? "In library" : "Add"}</span></button></li>`; }).join("");
+    box.innerHTML = rows.map((row, index) => { const saved = findLibraryMatch({ ...row, category: config.categories[0].key }); return `<li class="mix-row"><button type="button" class="mix-result-main" data-mix-open="${index}" aria-label="View details for ${esc(row.title)}"><span class="mix-row-art">${row.image ? `<img data-deferred-image data-lazy-src="${esc(row.image)}" alt="" loading="lazy" decoding="async" fetchpriority="low" data-onerror="show-next">` : ""}<i data-lucide="gamepad-2" aria-hidden="true"${row.image ? " hidden" : ""}></i></span><span class="mix-row-copy"><strong>${esc(row.title)}</strong><small>${row.year ? esc(row.year) : "Game"}</small><span class="mix-row-sources">${mixChips(row.sources)}</span></span></button><button type="button" class="button ${saved ? "secondary" : "primary"} small" data-mix-add="${index}" aria-label="${saved ? "Already in your library" : `Add ${esc(row.title)} to library`}"${saved ? " disabled" : ""}><i data-lucide="${saved ? "check" : "plus"}" aria-hidden="true"></i><span>${saved ? "In library" : "Add"}</span></button></li>`; }).join("");
     window.lucide?.createIcons({ root: box, attrs: { "aria-hidden": "true" } });
     observeDeferredImages(box);
     if (message && mixCache && !message.textContent) message.textContent = rows.length ? `${rows.length} games · open one to merge details from all sources.` : "No games found.";
@@ -3594,7 +3705,7 @@
         const loaded = await window.SplitAppDetails.load(item, detailSettings());
         item.cachedDetails = loaded; item.facts = mergeFacts(item.facts, loaded.facts);
         item.description = loaded.description || item.description; item.year = loaded.year || item.year;
-        item.image = loaded.portraitImage || loaded.image || item.image;
+        item.image = item.customCover || loaded.portraitImage || loaded.image || item.image;
         item.backdrop = loaded.landscapeImage || loaded.backgroundImage || item.backdrop;
         item.updatedAt = Date.now();
         done += 1;
@@ -3643,7 +3754,7 @@
     try {
       const results = await window.SplitAppDiscovery.testCustomSource(config, "zelda", detailSettings({ forceRefresh: true }));
       output.dataset.state = results.length ? "ok" : "error";
-      output.innerHTML = results.length ? `<strong>${results.length} result${results.length === 1 ? "" : "s"} found</strong>${results.slice(0, 4).map(row => `<div class="cs-test-row">${row.image ? `<img src="${esc(row.image)}" alt="" onerror="this.hidden=true">` : ""}<span>${esc(row.title)}<small>${esc(row.subtitle || row.year || "")}</small></span></div>`).join("")}` : "The request worked but no results matched. Check the results path and the title field.";
+      output.innerHTML = results.length ? `<strong>${results.length} result${results.length === 1 ? "" : "s"} found</strong>${results.slice(0, 4).map(row => `<div class="cs-test-row">${row.image ? `<img src="${esc(row.image)}" alt="" data-onerror="hide">` : ""}<span>${esc(row.title)}<small>${esc(row.subtitle || row.year || "")}</small></span></div>`).join("")}` : "The request worked but no results matched. Check the results path and the title field.";
     } catch (error) { output.dataset.state = "error"; output.textContent = `Failed: ${error?.message || error}`; }
   }
   function saveCustomSource(event) {
@@ -3703,7 +3814,7 @@
   // because steamdb.info itself blocks app requests; each list links out to the matching SteamDB page.
   const steamAssetUrl = (row, kind) => { const a = row?.assets; return a?.asset_url_format && a[kind] ? `https://shared.akamai.steamstatic.com/store_item_assets/${a.asset_url_format.replace("${FILENAME}", a[kind])}` : ""; };
   const steamDefaultFilters = () => ({ currency: "", type: "all", systems: [], maxPrice: "", minReviews: "", maxReviews: "", minRating: 0, minDiscount: 50, from: "", to: "", upcomingOnly: false, minPlayers: "" });
-  const steamPageState = { tab: "sales", chart: "live", chartSort: "rank", upView: "calendar", month: "", saleSort: "popular", query: "", perPage: 25, pageNo: 0, filters: steamDefaultFilters(), filtersOpen: false, sets: {}, rows: null, live: null, daily: null, names: {}, images: {}, loading: false, error: "", at: 0, currency: "", currencies: Object.keys(steamPriceRegions) };
+  const steamPageState = { tab: "sales", chart: "live", chartSort: "rank", upView: "calendar", month: "", saleSort: "popular", query: "", perPage: 25, pageNo: 0, filters: steamDefaultFilters(), filtersOpen: false, sets: {}, chartAt: {}, rows: null, live: null, daily: null, names: {}, images: {}, loading: false, error: "", at: 0, currency: "", currencies: Object.keys(steamPriceRegions) };
   const steamCode = () => steamPageState.filters.currency || window.SplitAppCurrency?.target?.(prefs) || "USD";
   function steamSetKey() {
     const state = steamPageState, f = state.filters, code = steamCode();
@@ -3722,7 +3833,7 @@
     const code = steamCode(), region = steamPriceRegions[code] || "us", f = state.filters;
     const key = state.tab === "charts" ? state.chart : steamSetKey();
     const have = state.tab === "charts" ? state[state.chart] : state.sets[key]?.rows;
-    const stamp = state.tab === "charts" ? state.at : state.sets[key]?.at || 0;
+    const stamp = state.tab === "charts" ? state.chartAt[key] || 0 : state.sets[key]?.at || 0;
     const STEAM_TTL = 24 * 60 * 60 * 1000;
     if (have && !force && Date.now() - stamp < STEAM_TTL) return;
     // Sales, upcoming and charts are kept for a day on the device; a restart or pull-to-refresh decides whether to fetch again.
@@ -3730,14 +3841,14 @@
       try {
         const stored = await window.SplitAppIDB?.getMetaValue?.(`steam-page-v1:${key}`);
         if (stored && Array.isArray(stored.rows) && Date.now() - Number(stored.at) < STEAM_TTL) {
-          if (state.tab === "charts") { Object.assign(state.names, stored.names || {}); Object.assign(state.images, stored.images || {}); state[state.chart] = stored.rows; state.at = stored.at; }
+          if (state.tab === "charts") { Object.assign(state.names, stored.names || {}); Object.assign(state.images, stored.images || {}); state[state.chart] = stored.rows; state.chartAt[key] = state.at = stored.at; }
           else state.sets[key] = { rows: stored.rows, at: stored.at };
           if (page === "steam") render();
           return;
         }
       } catch (_) {}
     }
-    if (!have && !force && state.error && Date.now() - state.at < 30000) return; // a failed load is not retried on every redraw
+    if (!force && state.error && Date.now() - state.at < 30000) return; // a failed load is not retried on every redraw
     if (!navigator.onLine || prefs.metadataMode === "offline") { if (!have && !state.error) { state.error = "Go online to load Steam data."; render(); } return; }
     state.loading = true; state.error = ""; render();
     const settings = detailSettings({ forceRefresh: force }), request = url => window.SplitAppDiscovery.requestJson(url, settings);
@@ -3760,7 +3871,7 @@
           (named?.response?.store_items || []).forEach(row => { if (row?.appid && row.name) { state.names[row.appid] = row.name; state.images[row.appid] = steamAssetUrl(row, "small_capsule"); } });
         }
         state[state.chart] = ranks.map(row => ({ id: row.appid, rank: row.rank, name: state.names[row.appid] || `App ${row.appid}`, image: state.images[row.appid] || "", now: Number(row.concurrent_in_game) || 0, peak: Number(row.peak_in_game) || 0, last: Number(row.last_week_rank) || 0 }));
-        state.at = Date.now();
+        state.chartAt[key] = state.at = Date.now();
         try { await window.SplitAppIDB?.setMetaValue?.(`steam-page-v1:${key}`, { at: state.at, rows: state[state.chart], names: state.names, images: state.images }); } catch (_) {}
       } else {
         let rows = [];
@@ -3841,6 +3952,8 @@
     if (!stamp) return false;
     // Games saved before trailers existed have no Trailers section: refresh them once (when online) so the playback links are added.
     if (item?.category === "game" && ["steamdb", "mix"].includes(item.metadataSource) && !item.trailersTriedAt && !(item.cachedDetails?.sections || []).some(section => section?.kind === "videos")) return false;
+    // Same for Steam's portrait capsules.
+    if (item?.category === "game" && item.metadataSource === "steamdb" && !item.steamCoversTriedAt && !(item.cachedDetails?.sections || []).some(section => section?.title === "Covers")) return false;
     if (item?.metadataSource === "rawg" && (item.cachedDetails?.sections || []).some(section => /^achievements/i.test(section?.title || "") && !section.paged)) return false; // older saves only kept 8 achievements
     const maxAge = { daily: 86400000, weekly: 604800000, monthly: 2592000000, never: Infinity }[prefs.metadataRefreshInterval] ?? 604800000;
     return Date.now() - stamp < maxAge;
@@ -4270,7 +4383,7 @@
             completionTargetHours: item.completionTargetHours
           };
           if (upgradedToMix) applyMixIdentity(item, loaded);
-          item.cachedDetails = loaded; item.trailersTriedAt = Date.now();
+          item.cachedDetails = loaded; item.trailersTriedAt = item.steamCoversTriedAt = Date.now();
         rememberHydratedDetails(item, loaded);
           item.metadataFetchedAt = loaded?.fetchedAt || loaded?.facts?.fetchedAt || Date.now();
           persistDetailListFacts(item, loaded);
@@ -4281,7 +4394,7 @@
           item.facts = mergeFacts(item.facts, loaded.facts);
           item.description = loaded.description || item.description;
           item.year = loaded.year || item.year;
-          item.image = loaded.portraitImage || loaded.image || item.image;
+          item.image = item.customCover || loaded.portraitImage || loaded.image || item.image;
           item.backdrop = loaded.landscapeImage || loaded.backgroundImage || item.backdrop;
           Object.assign(item, tracking);
           applyDefaultGoal(item); ensureCoverGallery(item);
@@ -4633,6 +4746,7 @@
 
 
   function setPreference(key, value) {
+    if (key === "appLock" || key === "releaseReminders") { window.SplitAppCompanion?.toggle(key, value); return; }
     if (key === "currencyRate") {
       const code = window.SplitAppCurrency?.target(prefs) || "USD", rate = Number(value);
       if (code !== "USD" && rate > 0) { prefs.currencyRates = { ...(prefs.currencyRates || {}), [code]: rate }; if (code === "INR") prefs.usdToInrRate = rate; }
@@ -4819,6 +4933,7 @@
   let exportOptions = { format: "json", ratings: prefs.backupIncludeRatings !== false };
   // Manual exports honor the ratings option. Reviews/notes stay out of every export; safety backups always retain ratings.
   function exportableItems(silent, opts = exportOptions) {
+    if (silent) return items.slice();
     return items.map(item => { const copy = { ...item }; delete copy.review; delete copy.reviews; delete copy.notes; if (!opts.ratings && !silent) { delete copy.rating; delete copy.ratingExact; } return copy; });
   }
   const csvCell = value => { const text = String(value ?? ""); return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text; };
@@ -4857,7 +4972,7 @@
     catch (error) { const message = String(error?.message || error); if (!/cancel/i.test(message)) { toast(`Export failed: ${message}`); recordLog("error", `Export failed: ${message}`); } }
     finally { exportRunning = false; setTransfer(null); }
   }
-  async function exportListBody({ silent = false, password = "", share = false } = {}) {
+  async function exportListBody({ silent = false, password = "", share = false, label = "" } = {}) {
     const backend = window.SplitAppBackend;
     const exportItems = exportableItems(silent);
     if (password && (!nativeAndroid || !backend?.exportLibrary)) { toast("Password-protected transfer files are currently available in the Android app."); return; }
@@ -4865,7 +4980,7 @@
       let lastToast = 0;
       try {
         if (!silent && !share) toast("Choose where to save your library…");
-        const result = await backend.exportLibrary({ items: exportItems, history, preferences: prefs }, { mode: silent ? "folder" : share ? "share" : "ask", password, onProgress: (done, total, status) => {
+        const result = await backend.exportLibrary({ items: exportItems, history, preferences: prefs }, { mode: silent ? "folder" : share ? "share" : "ask", password, label, onProgress: (done, total, status) => {
           if (status?.notificationsAllowed === false) { toast("Allow notifications to see export progress while SavePoint is in the background."); lastToast = Date.now(); return; }
           setTransfer("export", total ? done / total * 100 : 0, "Exporting backup");
           if (Date.now() - lastToast > 700 && done < total) { lastToast = Date.now(); toast(`Exporting… ${Math.round(done / total * 100)}%`); }
@@ -5189,7 +5304,8 @@
     await new Promise(resolve => requestAnimationFrame(resolve));
     items = [...fresh, ...items];
     history = [...(importState.importedHistory || []), ...history].sort((a, b) => (Number(b.at) || Date.parse(b.at) || 0) - (Number(a.at) || Date.parse(a.at) || 0));
-    if (importState.preferences) Object.assign(prefs, importState.preferences);
+    if (importState.preferences) Object.assign(prefs, window.SplitAppBackend?.keepSecrets?.(importState.preferences, prefs) ?? importState.preferences);
+    refreshSourceRegistry(); applyPreferences();
     for (const [field, key] of [["avatar", "savepoint_profile_avatar"], ["cover", "savepoint_profile_cover"]]) {
       if (/^data:image\//i.test(String(importState.profileImages?.[field] || ""))) { try { localStorage.setItem(key, importState.profileImages[field]); } catch (_) {} }
     }
@@ -5568,7 +5684,7 @@
     toast("Replaying animations.");
   }
   function resetAppearance() {
-    ["theme", "textSize", "font", "dateFormat", "iconStyle", "mainColor", "showSidebar", "showScrollbars", "bottomBarStyle", "bottomBarCorners", "bottomBarLabels", "bottomBarBackground", "bottomBarTransparency", "bottomBarLayout"].forEach(key => { prefs[key] = JSON.parse(JSON.stringify(prefsDefaults[key])); });
+    ["theme", "textSize", "font", "dateFormat", "iconStyle", "mainColor", "showSidebar", "showScrollbars", "bloomEffect", "bottomBarStyle", "bottomBarCorners", "bottomBarLabels", "bottomBarBackground", "bottomBarTransparency", "bottomBarLayout"].forEach(key => { prefs[key] = JSON.parse(JSON.stringify(prefsDefaults[key])); });
     prefs.categoryColors = {};
     prefs.navIcons = { ...prefsDefaults.navIcons };
     prefs.navBar = { order: [...prefsDefaults.navBar.order], visible: { ...prefsDefaults.navBar.visible } };
@@ -5614,10 +5730,34 @@
       if (moved.length && row) { const fallback = row.statuses[0] || "Backlog"; moved.forEach(item => { item.status = fallback; item.updatedAt = Date.now(); }); persist({ ids: moved.map(item => item.id) }); }
       render(); toast(moved.length ? `Status removed. ${moved.length} ${moved.length === 1 ? "game was" : "games were"} moved to ${row?.statuses[0] || "Backlog"}.` : "Status removed."); return;
     }
+    const trashBulk = event.target.closest("[data-trash-bulk]");
+    if (trashBulk) {
+      const picked = new Set($$("[data-trash-pick]:checked").map(box => Number(box.dataset.trashPick)));
+      if (!picked.size) return;
+      const restoring = trashBulk.dataset.trashBulk === "restore";
+      (async () => {
+        if (!restoring && !(await appConfirm(`Delete ${picked.size} ${picked.size === 1 ? "entry" : "entries"} forever? This cannot be undone.`, { title: "Delete forever", confirmLabel: "Delete", danger: true }))) return;
+        const trash = readTrash(), done = new Set(), restored = [];
+        trash.forEach((row, at) => {
+          if (!picked.has(at)) return;
+          if (restoring) {
+            if (!row?.item || itemById(row.item.id) || restored.includes(row.item.id)) return;
+            items.splice(Math.min(Number(row.index) || 0, items.length), 0, row.item); restored.push(row.item.id);
+          }
+          done.add(at);
+        });
+        writeTrash(trash.filter((_, at) => !done.has(at)));
+        // Rows are re-numbered after this; a tick carried over by the redraw would select a different entry.
+        $$("[data-trash-pick], [data-trash-all]").forEach(box => { box.checked = false; });
+        if (restored.length) { itemIndexItems = null; persist({ ids: restored }); }
+        render(); toast(`${done.size} ${done.size === 1 ? "entry" : "entries"} ${restoring ? "restored" : "deleted"}.`);
+      })();
+      return;
+    }
     const trashRestore = event.target.closest("[data-trash-restore]");
-    if (trashRestore) { const trash = readTrash(), index = Number(trashRestore.dataset.trashRestore), row = trash[index]; if (row?.item && !itemById(row.item.id)) { items.splice(Math.min(Number(row.index) || 0, items.length), 0, row.item); writeTrash(trash.filter((_, at) => at !== index)); persist({ ids: [row.item.id] }); render(); toast("Entry restored."); } return; }
+    if (trashRestore) { const trash = readTrash(), index = Number(trashRestore.dataset.trashRestore), row = trash[index]; if (row?.item && !itemById(row.item.id)) { items.splice(Math.min(Number(row.index) || 0, items.length), 0, row.item); writeTrash(trash.filter((_, at) => at !== index)); $$("[data-trash-pick], [data-trash-all]").forEach(box => { box.checked = false; }); persist({ ids: [row.item.id] }); render(); toast("Entry restored."); } return; }
     const trashDelete = event.target.closest("[data-trash-delete]");
-    if (trashDelete) { const trash = readTrash(); trash.splice(Number(trashDelete.dataset.trashDelete), 1); writeTrash(trash); render(); return; }
+    if (trashDelete) { const trash = readTrash(); trash.splice(Number(trashDelete.dataset.trashDelete), 1); writeTrash(trash); $$("[data-trash-pick], [data-trash-all]").forEach(box => { box.checked = false; }); render(); return; }
     const sourceKeyToggle = event.target.closest("[data-toggle-source-key]");
     if (sourceKeyToggle) {
       const sourceKey = sourceKeyToggle.dataset.toggleSourceKey;
@@ -5725,10 +5865,17 @@
     if (event.target.closest("[data-steam-filter-close]")) { closePopup($("#steam-filter-dialog")); return; }
     const steamChipF = event.target.closest("[data-steam-fchip]");
     if (steamChipF) { const on = steamChipF.classList.toggle("active"); steamChipF.setAttribute("aria-pressed", String(on)); return; }
-    if (event.target.closest("[data-steam-reset]")) { closePopup($("#steam-filter-dialog")); steamPageState.filters = steamDefaultFilters(); steamPageState.pageNo = 0; steamPageState.month = ""; render(); return; }
+    if (event.target.closest("[data-steam-reset]")) { closePopup($("#steam-filter-dialog")); const defaults = steamDefaultFilters(); if (steamPageState.tab === "charts") steamPageState.filters.minPlayers = defaults.minPlayers; else steamPageState.filters = { ...defaults, minPlayers: steamPageState.filters.minPlayers }; steamPageState.pageNo = 0; steamPageState.month = ""; render(); return; }
     if (event.target.closest("[data-steam-apply]")) {
       const panel = event.target.closest(".steam-filters"); closePopup($("#steam-filter-dialog")); const val = name => panel.querySelector(`[name="${name}"]`)?.value ?? "", group = name => [...panel.querySelectorAll(`[data-steam-fchip="${name}"].active`)].map(node => node.dataset.value);
-      Object.assign(steamPageState.filters, { currency: val("currency"), type: val("type") || "all", systems: group("systems"), maxPrice: val("maxPrice"), minReviews: val("minReviews"), maxReviews: val("maxReviews"), minRating: Number(val("minRating")) || 0, minDiscount: Number(val("minDiscount")) || 1, minPlayers: val("minPlayers") });
+      // Each tab shows only some of the filters; the ones it does not show keep their values.
+      const has = name => Boolean(panel.querySelector(`[name="${name}"]`)), next = {};
+      for (const name of ["currency", "type", "maxPrice", "minReviews", "maxReviews", "minRating", "minDiscount", "minPlayers"]) if (has(name)) next[name] = val(name);
+      if (next.type === "") next.type = "all";
+      if ("minRating" in next) next.minRating = Number(next.minRating) || 0;
+      if ("minDiscount" in next) next.minDiscount = Number(next.minDiscount) || 1;
+      if (panel.querySelector('[data-steam-fchip="systems"]')) next.systems = group("systems");
+      Object.assign(steamPageState.filters, next);
       steamPageState.filtersOpen = false; steamPageState.error = ""; steamPageState.pageNo = 0; render(); return;
     }
     const steamMonth = event.target.closest("[data-steam-month]");
@@ -5868,7 +6015,7 @@
       if ("libraryFilters" in d) { showPopup($("#library-filter-dialog")); return; }
       if ("libraryFilterClose" in d) { closePopup($("#library-filter-dialog")); return; }
       if ("librarySort" in d) { libraryState.sort = d.librarySort; return reopen(); }
-      if ("libraryStatus" in d) { libraryState.status = d.libraryStatus; historyReplace(); return reopen(); }
+      if ("libraryStatus" in d) { libraryState.status = d.libraryStatus; libraryState.pickedStatus = true; historyReplace(); return reopen(); }
       if ("libraryPlatform" in d) { libraryState.platform = d.libraryPlatform; return reopen(); }
       if ("libraryTag" in d) { libraryState.tag = d.libraryTag; return reopen(); }
       if ("libraryReset" in d) { Object.assign(libraryState, { sort: "alpha", status: page === "library" && libraryRouteStatuses.has(new URLSearchParams(location.hash.split("?")[1] || "").get("status")) ? new URLSearchParams(location.hash.split("?")[1] || "").get("status") : "all", platform: "all", tag: "", favorites: false }); saveLibraryState(); render(); return; }
@@ -6088,6 +6235,13 @@
     if (next) { next.focus(); try { next.setSelectionRange(caret, caret); } catch (_) {} }
   });
   document.addEventListener("change", event => {
+    if (!event.target.matches?.("[data-trash-pick], [data-trash-all]")) return;
+    if (event.target.matches("[data-trash-all]")) $$("[data-trash-pick]").forEach(box => { box.checked = event.target.checked; });
+    const count = $$("[data-trash-pick]:checked").length;
+    $$("[data-trash-bulk]").forEach(button => { button.disabled = !count; });
+    const all = $("[data-trash-all]"); if (all) all.checked = count > 0 && count === $$("[data-trash-pick]").length;
+  });
+  document.addEventListener("change", event => {
     const size = event.target.closest?.("[data-steam-per-page]");
     if (size) { steamPageState.perPage = Number(size.value) || 25; steamPageState.pageNo = 0; render(); }
   });
@@ -6149,8 +6303,20 @@
   function changeGamesTab(tab) {
     const next = tab === "upcoming" ? "upcoming" : "ongoing";
     if (next === gamesTab) return;
+    const previous = gamesTab;
     gamesTab = next; try { localStorage.setItem(gamesTabStore, gamesTab); } catch (_) {}
-    render(); window.scrollTo({ top: 0, behavior: "auto" });
+    // Both tabs stay attached and only swap visibility: removing and re-adding the cards cost 100-200 ms of style work.
+    const content = $("#page-content"), built = gamesPanels.get(next), current = [...content.children].find(node => node !== built);
+    if (page === "games" && built?.parentNode === content && current) {
+      gamesPanels.set(previous, current);
+      current.style.display = "none";
+      built.style.display = "";
+      lastPageHtml = "";
+      // A tab seen before is already being watched. A new one is measured after it has been drawn, not inside the tap.
+      current.dataset.watched = "1";
+      if (!built.dataset.watched) { built.dataset.watched = "1"; requestAnimationFrame(() => setTimeout(() => observeDeferredImages(built), 0)); }
+    } else render();
+    window.scrollTo({ top: 0, behavior: "auto" });
   }
   let gamesSwipe = null;
   const detailSwipeScroller = target => {
@@ -6414,7 +6580,7 @@
     // Statistics → Detailed: pulling down refreshes the Steam price of every saved game.
     if (page === "statistics" && statsView === "detailed") { await syncAllPrices(); return; }
     if (page === "settings" && ["metadata-sources", "source-options", "custom-source"].includes(settingsGroup)) refreshSourceRegistry();
-    if (page === "dashboard" || page === "games") syncUnsyncedGames();
+    if (page === "library" || page === "games") syncUnsyncedGames();
     render();
   }
   // Long-press a Home card and drop it on another card to merge them into one Mix game
@@ -6654,12 +6820,15 @@
     if (!removed.length) return;
     backupBeforeBulk();
     const ids = new Set(removed.map(row => String(row.item.id)));
+    const deletedAt = Date.now();
+    if (!writeTrash([...removed.map(row => ({ item: row.item, index: row.index, deletedAt })), ...readTrash()])) { toast("Recently deleted is full, so nothing was deleted. Empty it in Settings and try again."); return; }
     items = items.filter(entry => !ids.has(String(entry.id)));
     if (syncJob) { syncJob.queue = syncJob.queue.filter(entry => !ids.has(String(entry.id))); syncJob.entries = syncJob.entries.filter(entry => !ids.has(String(entry.id))); rebuildSyncIndex(syncJob); }
     logChange("removed", `Removed ${titlesOf(removed.map(row => row.item))}`, [...ids]);
     persist({ removed: [...ids] }); render();
     toastUndo(message || `Removed ${removed.length} ${removed.length === 1 ? "game" : "games"}.`, () => {
       removed.sort((a, b) => a.index - b.index).forEach(row => items.splice(Math.min(row.index, items.length), 0, row.item));
+      writeTrash(readTrash().filter(row => row.deletedAt !== deletedAt || !ids.has(String(row.item?.id))));
       logChange("restored", `Undo: restored ${titlesOf(removed.map(row => row.item))}`, [...ids]);
       persist({ ids: [...ids] }); render(); toast("Restored.");
     }, 30000);
@@ -6782,7 +6951,7 @@
         const facts = [["Source", sourceName], ["Year", row.year], ["ID", String(row.providerId).replace(/^app:/, "#")], ["Platforms", Array.isArray(row.platforms) ? row.platforms.join(", ") : row.platforms], ["Developer", row.developer], ["Genre", Array.isArray(row.genres) ? row.genres.join(", ") : row.genre]].filter(([, value]) => value);
         dialog.innerHTML = `<div class="choice-dialog-grabber"></div><header class="choice-dialog-header"><div><p class="settings-overline">IS THIS THE RIGHT GAME?</p><h2>${esc(current.title)}</h2></div><button class="choice-dialog-close" type="button" data-fix-close aria-label="Close">×</button></header>
           <div class="fix-match-body fix-match-preview">
-            <div class="fix-match-preview-head">${row.image ? `<img src="${esc(row.image)}" alt="" onerror="this.hidden=true">` : `<span class="fix-match-preview-noart">No cover</span>`}<div><small>${esc(sourceName)} result</small><h3>${esc(row.title)}</h3><dl>${facts.map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join("")}</dl></div></div>
+            <div class="fix-match-preview-head">${row.image ? `<img src="${esc(row.image)}" alt="" data-onerror="hide">` : `<span class="fix-match-preview-noart">No cover</span>`}<div><small>${esc(sourceName)} result</small><h3>${esc(row.title)}</h3><dl>${facts.map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join("")}</dl></div></div>
             ${row.description || row.subtitle ? `<p class="fix-match-preview-desc">${esc(row.description || row.subtitle)}</p>` : `<p class="fix-match-status">This source gave no description. Check the title, year and cover.</p>`}
             <div class="fix-match-preview-compare"><span>Your game</span><strong>${esc(current.title)}${current.year ? ` · ${esc(current.year)}` : ""}</strong></div>
             <div class="fix-match-preview-actions">${row.url ? `<a class="button secondary" href="${esc(row.url)}" target="_blank" rel="noopener noreferrer">Open source page ↗</a>` : ""}<button type="button" class="button secondary" data-fix-back>Back</button><button type="button" class="button primary" data-fix-use="${state.preview}">Use this match</button></div>
@@ -6794,7 +6963,7 @@
           <div class="fix-match-links">${sources.map(source => `<div class="fix-match-link"><strong>${esc(source.name)}</strong><small>${linkedLabel(source.key)}${current.mixSkip?.[source.key] ? " · skipped" : ""}</small>${(current.sourceIds || {})[source.key] && linkedCount > 1 ? `<button type="button" class="button secondary small" data-fix-unlink="${esc(source.key)}">Unlink</button>` : current.mixSkip?.[source.key] ? `<button type="button" class="button secondary small" data-fix-unskip="${esc(source.key)}">Allow</button>` : ""}</div>`).join("")}</div>
           <div class="fix-match-search"><select data-fix-source aria-label="Source">${sources.map(source => `<option value="${esc(source.key)}"${source.key === state.key ? " selected" : ""}>${esc(source.name)}</option>`).join("")}</select><input type="search" data-fix-query value="${esc(state.query ?? current.title)}" placeholder="Search this source" autocomplete="off"><button type="button" class="button primary small" data-fix-search>Search</button></div>
           <p class="fix-match-status" role="status">${esc(state.message)}</p>
-          <ul class="fix-match-results">${state.rows.map((row, index) => `<li><span class="fix-match-art">${row.image ? `<img src="${esc(row.image)}" alt="" loading="lazy" onerror="this.hidden=true">` : ""}</span><span class="fix-match-copy"><strong>${esc(row.title)}</strong><small>${esc([row.year, row.description].filter(Boolean).join(" · ") || row.providerId)}</small></span><button type="button" class="button secondary small" data-fix-view="${index}">View</button><button type="button" class="button primary small" data-fix-use="${index}">Use</button></li>`).join("")}</ul>
+          <ul class="fix-match-results">${state.rows.map((row, index) => `<li><span class="fix-match-art">${row.image ? `<img src="${esc(row.image)}" alt="" loading="lazy" data-onerror="hide">` : ""}</span><span class="fix-match-copy"><strong>${esc(row.title)}</strong><small>${esc([row.year, row.description].filter(Boolean).join(" · ") || row.providerId)}</small></span><button type="button" class="button secondary small" data-fix-view="${index}">View</button><button type="button" class="button primary small" data-fix-use="${index}">Use</button></li>`).join("")}</ul>
         </div>`;
     };
     const search = async () => {
@@ -6865,7 +7034,7 @@
       const urls = coverCandidates(item, localImages);
       dialog.innerHTML = `<div class="choice-dialog-grabber"></div><header class="choice-dialog-header"><div><p class="settings-overline">COVER</p><h2>${esc(item.title)}</h2></div><button class="choice-dialog-close" type="button" data-cover-close aria-label="Close">×</button></header>
         <div class="cover-picker-body"><p class="fix-match-status">${item.customCover ? "Using your chosen cover." : "Pick a cover already saved on this device."}</p>
-        <div class="cover-picker-grid">${urls.length ? urls.map(({ url, src }) => `<button type="button" class="cover-choice${item.customCover === url ? " is-current" : ""}" data-cover-url="${esc(url)}"><img src="${esc(src)}" alt="" loading="lazy" decoding="async" onerror="this.closest('button').hidden=true"></button>`).join("") : `<p class="fix-match-status">${loaded ? "No saved image copy is linked to this game yet. Only artwork already saved on this device appears here." : "Loading saved pictures from this device…"}</p>`}</div>
+        <div class="cover-picker-grid">${urls.length ? urls.map(({ url, src }) => `<button type="button" class="cover-choice${item.customCover === url ? " is-current" : ""}" data-cover-url="${esc(url)}"><img src="${esc(src)}" alt="" loading="lazy" decoding="async" data-onerror="hide-button"></button>`).join("") : `<p class="fix-match-status">${loaded ? "No saved image copy is linked to this game yet. Only artwork already saved on this device appears here." : "Loading saved pictures from this device…"}</p>`}</div>
         ${item.customCover ? '<button type="button" class="button secondary" data-cover-auto>Use automatic cover</button>' : ""}</div>`;
     };
     paint(item.localImageData || {});
@@ -7045,6 +7214,13 @@
   })();
 
   $("[data-close-setting-picker]")?.addEventListener("click", event => { event.preventDefault(); event.stopPropagation(); closePopup($("#setting-picker-dialog")); });
+  // Following a link also fires popstate; remember the tap so it animates forward and only real Back animates back.
+  let forwardTapAt = 0;
+  document.addEventListener("click", event => {
+    const link = event.target.closest?.('a[href^="#"]');
+    forwardTapAt = link && !link.matches('[data-back], .topbar-back, [aria-label^="Back"]') ? performance.now() : 0;
+  }, true);
+  const routeDirection = () => forwardTapAt && performance.now() - forwardTapAt < 600 ? "forward" : "back";
   function syncRouteFromHash() {
     const [hashPath, hashQuery = ""] = location.hash.slice(1).split("?");
     const route = hashPath.split("/"); const next = route[0];
@@ -7081,7 +7257,7 @@
     }
     statsSubpage = next === "statistics" && statsSections.includes(route[1]) ? normalizeStatsSection(route[1]) : "";
     settingsParam = next === "settings" ? new URLSearchParams(hashQuery).get("id") || "" : "";
-    document.body.dataset.navDir = "back";
+    document.body.dataset.navDir = routeDirection();
     if (next === "details") {
       const id = detailIdFromQuery(hashQuery);
       const changedDetail = Boolean(id && id !== detailItemId);
@@ -7107,7 +7283,9 @@
     const rect = dialog.getBoundingClientRect();
     if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) closePopup(dialog);
   });
-  window.addEventListener("popstate", syncRouteFromHash);
+  // Going back to a hash fires popstate and then hashchange for the same address: render it once.
+  let poppedUrl = "";
+  window.addEventListener("popstate", () => { poppedUrl = location.href; syncRouteFromHash(); });
   // Android hardware back: close an open sheet, then step back through pages, then leave the app from Home.
   // Show the version that is actually installed (from the APK), not the one baked into app-config.js.
   window.Capacitor?.Plugins?.App?.getInfo?.().then(info => {
@@ -7126,7 +7304,7 @@
     if (page !== "games") { navigateBackTo("games"); return; }
     window.Capacitor.Plugins.App.exitApp?.();
   });
-  window.addEventListener("hashchange", syncRouteFromHash);
+  window.addEventListener("hashchange", () => { const handled = location.href === poppedUrl; poppedUrl = ""; if (!handled) syncRouteFromHash(); });
   window.addEventListener("storage", event => { if (event.key === storageKey) toast("Library changed in another tab."); });
   window.addEventListener("beforeunload", flushPersist);
   // Save battery: metadata sync stops while the app is in the background and resumes when it comes back.
@@ -7160,8 +7338,11 @@
       const repairedIds = nativeItems.filter(item => item && !item.status).map(item => { item.status = prefs.defaultStatus || defaultStatus(item.category); return item.id; });
       if (repairedIds.length) persist({ ids: repairedIds });
       const nativeHistory = Array.isArray(restored.history) ? restored.history : history;
-      const nativePreferences = restored.preferences && typeof restored.preferences === "object" ? restored.preferences : {};
+      const storedPreferences = restored.preferences && typeof restored.preferences === "object" ? restored.preferences : {};
+      const nativePreferences = window.SplitAppBackend?.keepSecrets?.(storedPreferences, prefs) ?? storedPreferences;
       if (localMutationRevision === initialRevision) {
+        // Older edits could save a temporary blob: link as the poster; it is dead after a restart.
+        nativeItems.forEach(item => { if (String(item.image || "").startsWith("blob:")) item.image = item.customCover || item.cachedDetails?.portraitImage || item.cachedDetails?.image || ""; });
         items = nativeItems;
         history = nativeHistory;
         if (restored.loadedFromFolder) {
@@ -7285,6 +7466,7 @@
   } catch (_) {}
   applyPreferences();
   render();
+  window.SplitAppCompanion?.init({ items: () => items, prefs: () => prefs, toast, save: () => { persist({ meta: true }); render(); } });
   if (page === "details" && detailItemId) loadDetails();
   const finishStartup = success => {
     libraryLoading = false;
