@@ -24,6 +24,14 @@ SavePoint/
 
 The app-root `.gitignore` excludes dependencies, generated Android assets/build output, local SDK configuration, APKs, and local environment files. See [requirements](requirements.md) for the preview/build commands and [storage](storage.md) for runtime state locations.
 
+## 0.2.7 files
+
+| Path | Purpose |
+|---|---|
+| `frontend/components/motion-studio.js`, `frontend/styles/motion-studio.css` | Animation preview, speed slider and Replay. |
+| `frontend/pages/updates.js` | Check for updates page. |
+| `tests/startup-and-backup.test.js` | Offline loading, startup edits and backup contents. |
+
 ## 0.2.6 files
 
 | Path | Purpose |

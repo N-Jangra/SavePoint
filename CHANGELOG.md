@@ -2,6 +2,39 @@
 
 All notable changes are recorded here. The project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.2.7] — 2026-12-29
+
+### Added
+
+- **Animation preview.** The Animations page has a live preview with a speed slider (25–300%) and a Replay button, a new **Tab switch** option (Underline grows, Fade, Pop, Glow flash or None) and two more screen transitions, Lift up and Reveal.
+
+### Changed
+
+- **Check for updates** was redesigned: one status card with the installed version, a download progress bar, full-width buttons, clearer offline and error messages and a link to all releases.
+- Bloom now also glows on the top bars and the section sliders, with a stronger glow.
+- An automatic time-to-beat goal stays on **Main story + extras** when more data arrives. A goal you chose yourself is left alone, and finished games stay in their section.
+- The separate “Custom speed” row moved into the preview's speed slider.
+- System requirements no longer underline the Minimum and Recommended headings.
+
+### Fixed
+
+- Opening a game offline no longer stays on the loading screen. Saved details are shown, or a note says what is needed to load them.
+- Saving a game from a Discover preview while offline keeps the data already loaded.
+- Quick setup search says at once that you are offline.
+- Additions, edits and deletions made while the library is still loading are no longer lost.
+- Automatic backups capture the data as it was before the change that triggered them.
+- Backups include the saved details of games you have not opened, and your custom statuses.
+- An interrupted metadata sync resumes when a new game is added, and a game deleted during a sync is dropped from it.
+- An empty Discover result no longer replaces saved shelves.
+- Upcoming games sort and count down by release date, and a HowLongToBeat “Release” field sets that date.
+- Switching Steam chart tabs while loading no longer mixes their data.
+- Discover waits for slower sources, so HowLongToBeat shelves are no longer dropped and Steam shelves get portrait posters. If a source fails, it is tried again after ten minutes instead of a day.
+- Popular free-to-play uses Steam's portrait poster for games that are also on Steam.
+- Discover pictures that only exist in landscape (free-to-play games, Steam hardware and soundtracks) fill the poster frame with a blurred copy instead of leaving bare bands.
+- A custom animation speed you chose is no longer capped on low-memory devices.
+- The rating stars are wider and easier to tap.
+- Version metadata is 0.2.7 (Android versionCode 218).
+
 ## [0.2.6] — 2026-12-29
 
 ### Added

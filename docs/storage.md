@@ -137,7 +137,14 @@ Steam prices are stored in two places. The game itself keeps `facts.price`, `fac
 - Profile ⋯ → Refresh thumbnails opens a page that runs posters, linked sources, media, achievements, folder save and art packs. It opens idle; Start, Pause, Resume and Stop control it.
 - Linked-source details (RAWG screenshots and achievements, HowLongToBeat, Steam, FreeToGame) are fetched once per game and kept; media and achievement icons are cached on the device, then written to the game's folder as one art pack plus a poster file.
 - Picture files are named `.image-<hash of source URL>`; old `.image-N` files stay and keep working. Art packs are written by one queue.
-- Discover shelves and Steam lists are cached for 24 hours (database meta values).
+- Discover shelves and Steam lists are cached for 24 hours (database meta values). A Discover result saved while a source was failing is fetched again after ten minutes.
+
+## Backups and restore (0.2.7)
+
+- Backups include the saved details of unopened games and the custom status list.
+- Automatic backups copy the data before the change that triggers them.
+- Edits made while the library loads are kept.
+- An empty Discover result is not cached.
 
 ## Secrets, backups and widget data (0.2.6)
 

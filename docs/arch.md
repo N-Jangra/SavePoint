@@ -106,6 +106,8 @@ Background artwork warming reads missing or compact full details from IndexedDB 
 
 Discover suggestion shelves use separate IndexedDB metadata records keyed by source, category, enabled-source set and API-key presence. They refresh after 24 hours but remain available stale offline, with the last-updated date; the former single localStorage slot is migrated when possible. Shelf artwork uses a separate IndexedDB Blob pool capped at 256 images and 48 MiB; URLs are fetched in small batches while online, reused locally on later visits, and failures leave the normal image fallback in place. Android uses native HTTP when WebView fetch is blocked by CORS.
 
+Suggestion sources run together. After the first answers, the others get up to 15 more seconds (20 in total). A result with a failed source is marked partial, keeps that source's earlier shelves and expires after ten minutes. Steam portrait capsules are fetched inside the Steam job; FreeToGame rows are matched to Steam by title to borrow a capsule.
+
 IndexedDB library rows, user edits, preferences, history and detail records retain default transaction durability. Rebuildable Discover artwork and thumbnail cache writes request relaxed durability, with a fallback when a browser rejects the option.
 
 ## 6. Moving data between JavaScript and Rust
@@ -207,6 +209,11 @@ Cache timings retain each pass and report p50, p95 and max. Same-profile runs ar
 - Native plugin and listener: `android/app/src/main/java/com/cuemark/shared/RustDataCorePlugin.java`
 - Native cache: `rust-data-core/src/lib.rs` (build notes in `rust-data-core/README.md`)
 - Packaging: [packaging.md](packaging.md); storage details: [storage.md](storage.md); data shapes: [db-schema.md](db-schema.md)
+
+## Animation preview and update check (0.2.7)
+
+- `frontend/components/motion-studio.js` renders the preview on the Animations page and applies the chosen speed.
+- `frontend/pages/updates.js` reads the latest GitHub release and downloads through the native `Updater` plugin, or links to the APK in a browser.
 
 ## Companion features (0.2.6)
 

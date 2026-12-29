@@ -55,7 +55,7 @@ Settings provides export and restore flows. JSON exports can include library ite
 - **Quick setup (`#setup`):** four steps (games you completed, want to play, are playing, dropped). Tiles are trending Steam + SteamDB games and the search box looks up HowLongToBeat; Finish adds the picks with the matching status and syncs them in the background. It opens on a fresh install and from the Profile menu. With no favourites yet, `#favorites` opens the same screen as a picker over your own library.
 - **Sync page:** when idle, Start metadata sync queues saved games that need a refresh. While it runs, Pause/Resume controls the queue; current game lookups finish before a pause takes effect. If SavePoint restarts during a sync, unfinished work is restored paused and waits for Resume. Clear sync removes the displayed job and stops queued work, even while a job is active. Failed rows have an icon-only Retry action and an Ignore action; failed lookups get one automatic second pass first. The page also shows **Check these matches**: games whose matched title differs from yours, each with Fix match or Looks right. Pull-to-refresh on Home syncs what Settings → Metadata Sync says (default: games that need it); pull again within 20 seconds to re-check everything. The empty state matches ScreenMark’s layout.
 - **Import List:** near-duplicates are listed under "Looks like duplicates" so you can skip or keep them.
-- **Time to beat:** the details page shows HowLongToBeat main / extras / completionist hours; tap one to set your goal (an automatic goal updates until you choose your own).
+- **Time to beat:** the details page shows HowLongToBeat main / extras / completionist hours; tap one to set your goal (an automatic goal follows Main story + extras until you choose your own).
 - **Library history:** Settings → Library history lists adds, removals, merges, imports and bulk edits, and flags games that went missing without a recorded removal.
 - **Covers in Screenshots:** covers from all matched sources are saved in the Screenshots gallery as well as offered in Change cover.
 - **History and logs:** Logcat and Library history search through everything saved in `savepoint-db/`; clear them from their pages or Settings → Storage.
@@ -97,6 +97,13 @@ The Sync page's Back button returns to the page it was opened from: Home or a ga
 ## Thumbnails, Discover and goal updates (0.2.5)
 
 Profile ⋯ → Refresh thumbnails opens the Thumbnails page (Start, Pause, Resume, Stop) covering posters, linked sources, media, achievements, folder save and packs. Discover shelves follow a fixed order and are cached for a day. New games start with a Main story + extras goal. Edit profile and Add Game no longer overflow.
+
+## Animation preview and updates (0.2.7)
+
+- **Animations:** the preview replays the selected styles. Drag the speed slider (25–300%) or press Replay. **Tab switch** sets how the section slider changes tabs.
+- **Check for updates:** Profile ⋯ → last item. The card shows the installed version and, when a newer release exists, its size and notes. **Download and install** opens Android's installer; Android may first ask you to allow installs from this app. In a browser the button is **Download APK**.
+- **Discover artwork:** Steam shelves use portrait posters, and free-to-play games that are also on Steam borrow theirs. A picture that only exists in landscape sits on a blurred copy of itself.
+- **Offline details:** a game whose details were never saved shows a note instead of a loader.
 
 ## Lock, reminders, widget and franchises (0.2.6)
 
