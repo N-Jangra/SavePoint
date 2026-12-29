@@ -133,7 +133,8 @@
       const ids = await result(presenceTx.objectStore("details").getAllKeys());
       await presenceDone;
       const present = new Set(ids.map(String));
-      items.forEach(item => { if (present.has(String(item.id))) item.detailsStore = true; });
+      // An older flag can outlive its details (a restore from a folder that did not carry them): those games need a sync.
+      items.forEach(item => { if (present.has(String(item.id))) item.detailsStore = true; else if (item.detailsStore) item.detailsStore = false; });
     }
     known.clear(); knownDetails.clear();
     items.forEach(item => {

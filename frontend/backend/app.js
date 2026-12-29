@@ -1149,7 +1149,7 @@
             }
           }
         }
-        await plugin.writeNestedFile({ uri, dirPath, fileName: "index.json", content: JSON.stringify(portableItem(item), null, 2) });
+        await plugin.writeNestedFile({ uri, dirPath, fileName: "index.json", content: JSON.stringify(portableItem((await withSavedDetails([item]))[0]), null, 2) });
         hashes[id] = itemFingerprint(item);
         if (imageWritten) imageHashes[id] = { fingerprint: imageHash, files: localImageFiles };
         else delete imageHashes[id];
@@ -1422,6 +1422,20 @@
     };
   }
 
+  // Startup keeps saved details out of memory. Anything written to the folder reads them back first,
+  // or the folder loses the details of every game that was not opened since the app started.
+  async function withSavedDetails(items) {
+    const missing = items.filter(item => item?.id != null && (!item.cachedDetails || item.cachedDetails.compact));
+    if (!missing.length || !window.SplitAppIDB?.getDetailsBatch) return items;
+    const found = new Map();
+    for (let offset = 0; offset < missing.length; offset += 32) {
+      const batch = missing.slice(offset, offset + 32);
+      const rows = await window.SplitAppIDB.getDetailsBatch(batch.map(item => item.id));
+      batch.forEach((item, index) => { if (rows?.[index]) found.set(item, rows[index]); });
+    }
+    return items.map(item => found.has(item) ? { ...item, cachedDetails: found.get(item) } : item);
+  }
+
   function queueFolderDatabaseWrite(payload, uri = activeFolderUri) {
     const plugin = window.Capacitor?.Plugins?.BackupFolder;
     if (!uri || !plugin?.writeFile) return Promise.resolve();
@@ -1432,7 +1446,7 @@
       if (plugin.openFolderStream && plugin.writeFolderStream && plugin.closeFolderStream && payload.items.length >= 1500) {
         await writeDatabaseStreamed(payload, uri, plugin);
       } else {
-        const content = JSON.stringify(portableData(payload));
+        const content = JSON.stringify(portableData({ ...payload, items: await withSavedDetails(payload.items) }));
         if (plugin.writeNestedFile) await plugin.writeNestedFile({ uri, dirPath: [folderTreeName], fileName: "database.json", content });
         await plugin.writeFile({ uri, fileName: databaseFileName, content });
       }
@@ -1461,7 +1475,7 @@
       }
       await write('{"items":[');
       for (let offset = 0; offset < payload.items.length; offset += batchSize) {
-        const rows = payload.items.slice(offset, offset + batchSize);
+        const rows = await withSavedDetails(payload.items.slice(offset, offset + batchSize));
         let chunk = "";
         for (let index = 0; index < rows.length; index++) chunk += `${offset || index ? "," : ""}${JSON.stringify(portableItem(rows[index]))}`;
         await write(chunk);
@@ -1625,6 +1639,8 @@
     // The selected folder is the portable source of truth when it already has
     // a SavePoint database. Otherwise migrate this device's existing data into it.
     if (folderData) {
+      // "Details saved" describes this device's database, never the folder.
+      (folderData.items || []).forEach(item => { if (item) delete item.detailsStore; });
       const byId = new Map();
       for (const candidate of [...(data.items || []), ...(folderData.items || [])]) {
         if (!candidate || candidate.id == null) continue;

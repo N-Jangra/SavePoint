@@ -7179,6 +7179,8 @@
   // the refresh interval, or a previous attempt failed more than a few hours ago. Everything else is skipped.
   function needsMixSync(item, enabled = enabledGameSourceKeys()) {
     if (!hasSavedMetadata(item)) return !item.mixFailedAt || Date.now() - item.mixFailedAt > 6 * 3600000;
+    // Marked as synced, but the saved details are gone.
+    if (!item.detailsStore && !item.cachedDetails && item.metadataSource && item.providerId) return !item.mixFailedAt || Date.now() - item.mixFailedAt > 6 * 3600000;
     // Merged with a source that is switched off right now: leave it alone until that source is back (its data stays).
     if (Object.keys(item.sourceIds || {}).some(key => !enabled.includes(key))) return false;
     if (item.mixFailedAt && Date.now() - item.mixFailedAt > 30 * 60000) return true; // a known source didn't answer last time
