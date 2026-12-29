@@ -24,9 +24,9 @@
       { id: "animations", title: "Animations", description: "Pick the style, speed and feel of motion.", icon: "sparkles", settings: [
         ["Reduce motion", "reduceMotion", "toggle"],
         ["Animation speed", "animationSpeed", "select", ["off|Off", "fast|Fast", "normal|Normal", "slow|Slow", "custom|Custom"]],
-        ["Custom speed", "animationCustom", "range", 25, 300],
         ["Easing", "animationEasing", "select", ["smooth|Smooth", "spring|Springy", "bouncy|Bouncy", "linear|Linear"]],
-        ["Page transition", "pageTransition", "select", ["rise|Soft fade", "slide|Slide", "fade|Fade", "zoom|Zoom", "flip|Flip", "none|None"]],
+        ["Tab switch", "tabAnimation", "select", ["slide|Underline grows", "fade|Fade", "pop|Pop", "glow|Glow flash", "none|None"]],
+        ["Page transition", "pageTransition", "select", ["rise|Soft fade", "slide|Slide", "fade|Fade", "zoom|Zoom", "flip|Flip", "lift|Lift up", "reveal|Reveal", "none|None"]],
         ["Card entrance", "cardEntrance", "select", ["none|None", "rise|Rise up", "fade|Fade in", "pop|Pop", "slide|Slide in"]],
         ["Stagger cards", "animationStagger", "toggle"],
         ["Sheets and dialogs", "sheetAnimation", "select", ["slide|Slide up", "pop|Pop", "fade|Fade"]],
@@ -139,8 +139,8 @@
       Object.assign(descriptions, { currencyDisplay: "Choose the currency used for prices in Statistics and game details.", currencyRate: "Approximate rate for the selected currency; edit it to match today's rate." });
       Object.assign(icons, { pauseSyncInBackground: "battery-charging", exportTxt: "file-text", exportCsv: "file-spreadsheet", backupIncludeRatings: "star", dateFormat: "calendar-days", iconStyle: "shapes", imageStorage: "images" });
       Object.assign(descriptions, { pauseSyncInBackground: "Stop metadata sync while SavePoint is in the background to save battery; it resumes when you return.", export: "Choose a format (JSON, TXT or CSV) and whether to include your ratings.", exportTxt: "Game names only, one per line — easy to import and sync from sources later.", exportCsv: "Game names with year and status, for spreadsheets or re-importing.", backupIncludeRatings: "Keep your ratings in exported backups. Turn off to share a backup without them. Written reviews and notes are no longer exported.", import: "Restore a backup (.json) or a list of names (.txt / .csv).", dateFormat: "How dates look on every page.", iconStyle: "Show icons inside rounded boxes or plain inline.", imageStorage: "Choose which covers and screenshots are saved on this device. Anything not saved loads from the internet.", dashboardView: "Choose the layout used for your game collection." });
-      Object.assign(icons, { animationCustom: "gauge", animationEasing: "spline", pageTransition: "layers", cardEntrance: "layout-grid", animationStagger: "list-ordered", sheetAnimation: "panel-bottom", pressEffect: "pointer", hoverLift: "mouse-pointer-2", navBounce: "bell-ring", progressAnimation: "loader", skeletonShimmer: "scan", previewAnimations: "play", resetAnimations: "rotate-ccw" });
-      Object.assign(descriptions, { reduceMotion: "Minimize transitions and animation.", animationSpeed: "How quickly things move.", animationCustom: "Scale every animation: 100% is normal.", animationEasing: "The motion curve: smooth, springy, bouncy or steady.", pageTransition: "How a screen appears when you open it.", cardEntrance: "How cards and rows appear on a screen.", animationStagger: "Let the first cards appear one after another.", sheetAnimation: "How menus and dialogs open.", pressEffect: "What buttons do when you tap them.", hoverLift: "Raise cards slightly under the mouse.", navBounce: "Bounce the selected navigation icon.", progressAnimation: "Animate progress bars when they change.", skeletonShimmer: "Shimmer on placeholders while content loads.", previewAnimations: "Replay the page transition and card entrance.", resetAnimations: "Restore the default animation settings." });
+      Object.assign(icons, { tabAnimation: "panel-top", animationCustom: "gauge", animationEasing: "spline", pageTransition: "layers", cardEntrance: "layout-grid", animationStagger: "list-ordered", sheetAnimation: "panel-bottom", pressEffect: "pointer", hoverLift: "mouse-pointer-2", navBounce: "bell-ring", progressAnimation: "loader", skeletonShimmer: "scan", previewAnimations: "play", resetAnimations: "rotate-ccw" });
+      Object.assign(descriptions, { tabAnimation: "How the open tab of a section slider arrives.", reduceMotion: "Minimize transitions and animation.", animationSpeed: "How quickly things move.", animationCustom: "Scale every animation: 100% is normal.", animationEasing: "The motion curve: smooth, springy, bouncy or steady.", pageTransition: "How a screen appears when you open it.", cardEntrance: "How cards and rows appear on a screen.", animationStagger: "Let the first cards appear one after another.", sheetAnimation: "How menus and dialogs open.", pressEffect: "What buttons do when you tap them.", hoverLift: "Raise cards slightly under the mouse.", navBounce: "Bounce the selected navigation icon.", progressAnimation: "Animate progress bars when they change.", skeletonShimmer: "Shimmer on placeholders while content loads.", previewAnimations: "Replay the page transition and card entrance.", resetAnimations: "Restore the default animation settings." });
       Object.assign(icons, { detailCacheMode: "database-zap", "device-benchmark": "gauge", syncStatus: "activity", syncRunNeeded: "refresh-cw", syncRunMissing: "database-zap", syncRunFailed: "rotate-cw", syncRunAll: "refresh-ccw-dot", syncRunPrices: "badge-dollar-sign", syncScope: "filter", metadataRefreshInterval: "calendar-range", syncMaxSources: "layers", metadataWorkers: "workflow", syncRequestDelay: "timer", syncTimeout: "hourglass", syncRetries: "repeat", syncRetryDelay: "alarm-clock", syncAutoRetry: "rotate-cw" });
       const gamesOf = test => items.filter(item => item.category === "game" && test(item)).length;
       const hasSavedMetadata = item => Boolean(item?.cachedDetails || item?.detailsStore || item?.metadataFetchedAt || item?.fullDetailsAt || item?.facts?.fetchedAt || item?.mixSources?.length || item?.facts?.sources?.length);
@@ -169,7 +169,6 @@
       group.settings.forEach(setting => {
         if (["resetAppearance", "resetDashboard", "resetAnimations"].includes(setting[1])) return;
         if (setting[1] === "bottomBarTransparency" && prefs.bottomBarBackground !== "transparent") return;
-        if (setting[1] === "animationCustom" && prefs.animationSpeed !== "custom") return;
         if (setting[1] === "currencyRate" && (!window.SplitAppCurrency || window.SplitAppCurrency.target(prefs) === "USD")) return;
         if (group.id === "backups" && ["export", "exportTxt", "exportCsv", "import"].includes(setting[1])) {
           const importAction = setting[1] === "import";
@@ -188,7 +187,9 @@
         return `<section class="settings-section"><h2 class="settings-section-title">${esc(title)}</h2><div class="settings-list">${rows.join("")}</div></section>`;
       }).join("");
       const resetHtml = resetSetting ? `<section class="setting-reset-card" data-pref-setting="${esc(resetSetting[1])}" data-setting-search-row="${esc(`${resetSetting[0]} ${descriptions[resetSetting[1]]}`.toLowerCase())}"><div><strong>${esc(resetSetting[0])}</strong><span>${esc(descriptions[resetSetting[1]])}</span></div>${control(resetSetting)}</section>` : "";
-      return `${sectionsHtml}${resetHtml}`;
+      // The preview reuses the normal range control, so the slider saves like any other setting.
+      const studio = group.id === "animations" && window.SplitAppMotion ? window.SplitAppMotion.html(prefs, (setting, value) => control(setting).replace(/value="[^"]*"/, `value="${value}"`).replace(/<output>[^<]*</, `<output>${value}%<`)) : "";
+      return `${studio}${sectionsHtml}${resetHtml}`;
     }
 
     const pageHeader = (title, parent, intro, iconOverride, backHref) => {
