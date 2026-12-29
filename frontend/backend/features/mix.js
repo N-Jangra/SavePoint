@@ -175,8 +175,10 @@
     const fail = (message, transient) => Object.assign(new Error(message), { transient });
     if (!entries.length) throw fail(`No enabled source had details for “${title}”${failures.length ? ` (${failures[0]})` : ""}.`, failures.length > 0);
     // Never downgrade: a source that matched this game before must answer again, otherwise keep what is saved.
+    // With no saved details there is nothing to protect: take what did answer, and a later sync fetches the rest.
     const missing = [...expected].filter(key => !entries.some(entry => entry.key === key));
-    if (missing.length) throw fail(`Known source${missing.length > 1 ? "s" : ""} (${missing.join(", ")}) did not answer, keeping the existing data.`, true);
+    // The stored details are asked for directly: an old "saved" mark can outlive them.
+    if (missing.length && (item.cachedDetails || await window.SplitAppIDB?.getDetails?.(item.id))) throw fail(`Known source${missing.length > 1 ? "s" : ""} (${missing.join(", ")}) did not answer, keeping the existing data.`, true);
     // Background sync merges in the data worker so the page stays responsive.
     const result = await (settings.background && window.SplitAppIDB?.merge ? window.SplitAppIDB.merge(entries, title, item) : merge(entries, title, item));
     result.checkedSources = [...new Set([...answered, ...capped, ...entries.map(entry => entry.key)])].sort();

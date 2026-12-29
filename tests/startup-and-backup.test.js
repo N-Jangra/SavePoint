@@ -62,3 +62,26 @@ test("free-to-play art only borrows a Steam poster for the same game", () => {
   assert.equal(match("Gloria Victis", [{ name: "Siege Survival" }, { name: "Siege Survival: Gloria Victis" }]), null);
   assert.equal(match("Fortnite", []), null);
 });
+
+test("folder writes carry saved details that are not held in memory", async () => {
+  const source = require("node:fs").readFileSync(require("node:path").join(__dirname, "../frontend/backend/app.js"), "utf8");
+  const start = source.indexOf("async function withSavedDetails"), end = source.indexOf("function queueFolderDatabaseWrite", start);
+  const window = { SplitAppIDB: { getDetailsBatch: async ids => ids.map(id => id === "a" ? { description: "saved" } : null) } };
+  const fill = new Function("window", `${source.slice(start, end)}; return withSavedDetails;`)(window);
+  const input = [{ id: "a" }, { id: "b" }, { id: "c", cachedDetails: { description: "held" } }];
+  const out = await fill(input);
+  assert.equal(out[0].cachedDetails.description, "saved");
+  assert.equal(out[1].cachedDetails, undefined);
+  assert.equal(out[2], input[2]);
+  assert.equal(input[0].cachedDetails, undefined);
+});
+
+test("a silent known source only blocks a sync when there are saved details to protect", async () => {
+  const source = require("node:fs").readFileSync(require("node:path").join(__dirname, "../frontend/backend/features/mix.js"), "utf8");
+  const start = source.indexOf("    const missing = [...expected]"), end = source.indexOf("    // Background sync merges", start);
+  const check = (item, stored) => new (Object.getPrototypeOf(async () => {}).constructor)("window", "item", "expected", "entries", "fail", source.slice(start, end))(
+    { SplitAppIDB: { getDetails: async () => stored } }, item, new Set(["rawg"]), [{ key: "steamdb" }], message => new Error(message));
+  await check({ id: "a", detailsStore: true }, null);
+  await assert.rejects(check({ id: "a" }, { description: "saved" }), /did not answer/);
+  await assert.rejects(check({ id: "a", cachedDetails: {} }, null), /did not answer/);
+});
