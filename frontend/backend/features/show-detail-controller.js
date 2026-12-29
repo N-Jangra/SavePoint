@@ -39,7 +39,7 @@
       averageHours: numberFrom(field(/^Playtime$/)),
       price: priceText, priceValue: /free/i.test(priceText) ? 0 : numberFrom(priceText), priceCurrency: currencyFrom(priceText),
       developers: toList(field(/^Developers?$/)), publishers: toList(field(/^Publishers?$/)), franchise: field(/^Franchise$/) || "", genres: toList(field(/^Genres?$/)), platforms: toList(field(/^Platforms?$/)),
-      released: field(/^(Released|Release date|Published)$/) || "", metacritic: numberFrom(field(/^Metacritic$/)),
+      released: field(/^(Release|Released|Release date|Published)$/) || "", metacritic: numberFrom(field(/^Metacritic$/)),
       rating: Number(out.rating) || 0, ratingCount: out.ratingCount || 0, ageRating: out.badge || "",
       alternativeNames: toList(field(/^Also known as$/)), tags: out.tags, stores: out.stores.map(row => row.name),
       minRequirements: out.requirements ? out.requirements.minimum.map(([label, value]) => `${label}: ${value}`).join(" · ") : requirements(/^(PC minimum|Min\. )/), recommendedRequirements: out.requirements ? out.requirements.recommended.map(([label, value]) => `${label}: ${value}`).join(" · ") : requirements(/^PC recommended/), languages: out.languages.map(row => row.name), team

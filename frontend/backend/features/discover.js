@@ -440,11 +440,11 @@
   // and keep the wide picture as the fallback.
   async function withSteamPortraits(rows, settings) {
     const wanted = rows.filter(row => row.source === "steamdb" && /^app:\d+$/.test(row.providerId) && !row.fallbackImage);
-    if (!wanted.length) return;
+    if (!wanted.length) return true;
     const input = encode(JSON.stringify({ ids: wanted.map(row => ({ appid: Number(row.providerId.slice(4)) })), context: { language: "english", country_code: "US" }, data_request: { include_assets: true } }));
     let timer;
     try {
-      const data = await Promise.race([requestJson(`https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=${input}`, settings), new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("timeout")), 4000); })]);
+      const data = await Promise.race([requestJson(`https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=${input}`, settings), new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("timeout")), 8000); })]);
       const assets = new Map((data?.response?.store_items || []).map(item => [`app:${item.appid}`, item.assets]));
       wanted.forEach(row => {
         const found = assets.get(row.providerId), file = found?.library_capsule_2x || found?.library_capsule;
@@ -452,19 +452,45 @@
         row.fallbackImage = row.image;
         row.image = `https://shared.akamai.steamstatic.com/store_item_assets/${found.asset_url_format.replace("${FILENAME}", file)}`;
       });
-    } catch (_) { /* the wide pictures stay */ }
+      return true;
+    } catch (_) { return false; /* the wide pictures stay */ }
     finally { clearTimeout(timer); }
+  }
+  // FreeToGame only has wide thumbnails. Many of its games are also on Steam, so borrow the portrait capsule by title.
+  // The title has to match exactly, or differ only by a "Prefix:" or ":Subtitle" on Steam's top result.
+  const titleKey = value => String(value || "").toLowerCase().replace(/[^\p{L}\p{N}:]+/gu, "");
+  function steamMatch(title, items = []) {
+    const want = titleKey(title), top = titleKey(items[0]?.name);
+    return items.find(item => titleKey(item.name) === want) || (top.startsWith(`${want}:`) || top.endsWith(`:${want}`) ? items[0] : null);
+  }
+  async function withSteamArtByTitle(rows, settings) {
+    const matches = await Promise.all(rows.map(async row => {
+      let timer;
+      try {
+        // Not queued with the other Steam requests: twelve lookups spaced a second apart would hold up every shelf.
+        const data = await Promise.race([wireRequest(`https://store.steampowered.com/api/storesearch/?l=english&cc=us&term=${encode(row.title)}`, settings, "json"), new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("timeout")), 6000); })]);
+        const match = steamMatch(row.title, data?.items);
+        return match ? { row, art: { source: "steamdb", providerId: `app:${match.id}`, image: "" } } : null;
+      } catch (_) { return null; }
+      finally { clearTimeout(timer); }
+    }));
+    const found = matches.filter(Boolean);
+    await withSteamPortraits(found.map(match => match.art), settings);
+    found.forEach(({ row, art }) => { if (art.image) { row.fallbackImage = row.image; row.image = art.image; } });
   }
   async function trending(category, settings = {}, sourceKey = "") {
     const enabled = new Set(metadata.available(category, settings).map(source => source.key));
     const want = key => enabled.has(key) && (!sourceKey || sourceKey === key);
     const year = new Date().getFullYear(), today = new Date().toISOString().slice(0, 10);
-    const jobs = [];
+    const jobs = [], artErrors = [];
     if (want("steamdb")) jobs.push(async () => {
       const data = await requestJson("https://store.steampowered.com/api/featuredcategories?cc=us&l=english", settings);
       const money = row => `${row.currency === "USD" ? "$" : ""}${(row.final_price / 100).toFixed(2)}${row.currency && row.currency !== "USD" ? ` ${row.currency}` : ""}`;
       const pick = (title, list, upcoming = false) => ({ source: "steamdb", title, items: (list?.items || []).filter(row => row.type === 0 || row.type === undefined).slice(0, 12).map(row => result("steamdb", category, `app:${row.id}`, row.name, { image: row.header_image || row.small_capsule_image, url: `https://steamdb.info/app/${row.id}/`, subtitle: row.discounted ? `-${row.discount_percent}% · ${money(row)}` : row.final_price ? money(row) : upcoming ? "Coming soon" : "Free" })) });
-      return [pick("Top sellers on Steam", data.top_sellers), pick("New on Steam", data.new_releases), pick("On sale", data.specials), pick("Coming soon", data.coming_soon, true)];
+      const shelves = [pick("Top sellers on Steam", data.top_sellers), pick("New on Steam", data.new_releases), pick("On sale", data.specials), pick("Coming soon", data.coming_soon, true)];
+      // Fetched with the shelves, so a slow source elsewhere cannot leave Steam on its wide pictures.
+      if (!await withSteamPortraits(shelves.flatMap(shelf => shelf.items), settings)) artErrors.push("Steam portrait art did not load.");
+      return shelves;
     });
     if (want("howlongtobeat")) jobs.push(async () => {
       // HowLongToBeat's home page embeds its "Popular Games" and "Latest on Xbox Game Pass" lists as page data.
@@ -484,7 +510,9 @@
     });
     if (want("freetogame")) jobs.push(async () => {
       const data = await requestJson("https://www.freetogame.com/api/games?sort-by=popularity", settings);
-      return [{ source: "freetogame", title: "Popular free-to-play", items: (Array.isArray(data) ? data : []).slice(0, 12).map(row => result("freetogame", category, row.id, row.title, { year: row.release_date?.slice(0, 4), image: row.thumbnail, description: row.short_description, url: row.game_url, subtitle: [row.genre, row.platform].filter(Boolean).join(" · ") })) }];
+      const items = (Array.isArray(data) ? data : []).slice(0, 12).map(row => result("freetogame", category, row.id, row.title, { year: row.release_date?.slice(0, 4), image: row.thumbnail, description: row.short_description, url: row.game_url, subtitle: [row.genre, row.platform].filter(Boolean).join(" · ") }));
+      await withSteamArtByTitle(items, settings);
+      return [{ source: "freetogame", title: "Popular free-to-play", items }];
     });
     metadata.available(category, settings).filter(source => source.custom && source.config.suggestionsUrl && (!sourceKey || sourceKey === source.key)).forEach(source => jobs.push(async () => {
       const config = source.config;
@@ -507,11 +535,10 @@
       }));
       return [{ source: "igdb", title: "Popular on IGDB", items }];
     });
-    const { results: collected, errors, pending } = await collectProviderJobs(jobs.map((run, index) => ({ name: `Suggestion source ${index + 1}`, run })), { timeoutMs: nativeApp ? 35000 : 25000, graceMs: 1200 });
+    const { results: collected, errors, pending } = await collectProviderJobs(jobs.map((run, index) => ({ name: `Suggestion source ${index + 1}`, run })), { timeoutMs: 20000, graceMs: 15000 });
     const sections = collected.filter(section => section.items.length);
     if (!sections.length && (errors.length || pending)) throw new Error(errors[0] || "Suggestion sources are taking too long. Try a search above.");
-    sections.warnings = [...errors, ...(pending ? [`${pending} source(s) still responding.`] : [])];
-    await withSteamPortraits(sections.flatMap(section => section.items), settings);
+    sections.warnings = [...errors, ...artErrors, ...(pending ? [`${pending} source(s) still responding.`] : [])];
     return sections;
   }
   function clearSourceCooldown(sourceKey) {

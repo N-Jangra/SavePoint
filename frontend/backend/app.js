@@ -1868,7 +1868,12 @@
   // mode "ask": Android's "Save as" screen. mode "folder": the chosen backup folder. mode "share": Android's share sheet.
   // Backups name where each game came from (source + source id) so a restore can match it exactly instead of guessing by title.
   const backupRefOf = item => ({ id: String(item?.id ?? ""), source: String(item?.metadataSource || item?.source || "manual"), providerId: String(item?.providerId ?? ""), category: String(item?.category || ""), title: String(item?.title || ""), year: String(item?.year || "") });
-  async function backupEntry(item) {
+  async function backupEntry(record) {
+    // Startup keeps saved details out of memory; a backup has to read them back.
+    let item = record;
+    if ((!item.cachedDetails || item.cachedDetails.compact) && window.SplitAppIDB?.getDetails) {
+      try { const details = await window.SplitAppIDB.getDetails(item.id); if (details) item = { ...item, cachedDetails: details }; } catch (_) {}
+    }
     const transferImages = {};
     try {
       const loaded = await loadItemImages(item);

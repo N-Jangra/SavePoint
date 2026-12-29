@@ -318,6 +318,25 @@ test("Quick setup completion fills the Main + Extras goal and completes progress
   assert.equal(awaitingSearch.quickSetupCompleted, undefined);
 });
 
+test("an automatic goal prefers Main story + extras, also after a later update", () => {
+  const app = read("app.js"), start = app.indexOf("  function applyDefaultGoal("), end = app.indexOf("\n  // Covers that came", start);
+  const apply = new Function(`${app.slice(start, end)}; return applyDefaultGoal;`)();
+  const item = { status: "Backlog", facts: { mainHours: 8 } };
+  apply(item);
+  assert.equal(item.goal, 8);
+  item.facts.extrasHours = 14;
+  apply(item);
+  apply(item);
+  assert.equal(item.goal, 14);
+  assert.equal(item.completionTarget, "extrasHours");
+  const finished = { status: "Completed", completionTarget: "mainHours", goal: 8, goalAutoValue: 8, facts: { mainHours: 8, extrasHours: 14 } };
+  apply(finished);
+  assert.equal(finished.goal, 8);
+  const own = { status: "Backlog", goal: 5, facts: { mainHours: 8, extrasHours: 14 } };
+  apply(own);
+  assert.equal(own.goal, 5);
+});
+
 test("completed Quick Setup entries show the saved Main + extras target while playtime facts are pending", () => {
   const details = read("pages/details.js");
   assert.match(details, /item\.status === "Completed" && item\.completionTarget === "extrasHours" \? "Main \+ extras target pending" : "No goal set"/);

@@ -49,7 +49,7 @@
   const navKeys = navItems.map(item => item.key);
   const prefsDefaults = {
     splashStyle: "a", splashSize: 100, splashName: null,
-    theme: "system", textSize: "normal", dateFormat: "auto", iconStyle: "inline", imageStorage: "all", artworkFormat: "both", artworkMaxEdge: 500, libraryMemory: "auto", detailCacheMode: "javascript", favoritesOnly: false, reduceMotion: false, animationSpeed: "normal", animationCustom: 100, animationEasing: "smooth", pageTransition: "rise", cardEntrance: "none", animationStagger: false, sheetAnimation: "slide", pressEffect: "shrink", hoverLift: false, navBounce: true, progressAnimation: true, skeletonShimmer: true, font: "system", mainColor: "#6355f8", categoryColors: {},
+    theme: "system", textSize: "normal", dateFormat: "auto", iconStyle: "inline", imageStorage: "all", artworkFormat: "both", artworkMaxEdge: 500, libraryMemory: "auto", detailCacheMode: "javascript", favoritesOnly: false, reduceMotion: false, animationSpeed: "normal", animationCustom: 100, animationEasing: "smooth", tabAnimation: "slide", pageTransition: "rise", cardEntrance: "none", animationStagger: false, sheetAnimation: "slide", pressEffect: "shrink", hoverLift: false, navBounce: true, progressAnimation: true, skeletonShimmer: true, font: "system", mainColor: "#6355f8", categoryColors: {},
     showSteamTab: false, showSidebar: true, showScrollbars: false, bloomEffect: false, bottomBarStyle: "icon-color", bottomBarCorners: "sharp", bottomBarLabels: "icons-only", bottomBarBackground: "solid", bottomBarTransparency: 100, bottomBarLayout: "spread", navIcons: { games: "gamepad-2", discover: "compass", steam: "badge-percent", profile: "user-round" },
     navLayoutVersion: 4, navBar: { order: ["games", "discover", "profile"], visible: { games: true, discover: true, profile: true } },
     metadataSourceOrder: ["howlongtobeat", "steamdb", "igdb", "rawg", "freetogame"], customSources: [],
@@ -127,7 +127,22 @@
       row.statuses = [...row.baseStatuses.filter(name => PROTECTED_STATUSES.includes(name) || !hidden.has(name)), ...(statusOptions.custom[row.key] || []).filter(name => !row.baseStatuses.includes(name))];
     });
   }
-  function saveStatusOptions() { try { localStorage.setItem(statusOptionsKey, JSON.stringify(statusOptions)); } catch (_) {} applyStatusOptions(); }
+  const copyStatusOptions = () => JSON.parse(JSON.stringify(statusOptions));
+  function storeStatusOptions() { try { localStorage.setItem(statusOptionsKey, JSON.stringify(statusOptions)); } catch (_) {} applyStatusOptions(); }
+  function saveStatusOptions() { storeStatusOptions(); prefs.statusOptions = copyStatusOptions(); persist(); }
+  // The saved preferences are the copy that backups carry; a device that only has the older local list adds it to them.
+  function syncStatusOptions() {
+    const saved = prefs.statusOptions;
+    if (saved) { statusOptions.custom = { ...(saved.custom || {}) }; statusOptions.hidden = { ...(saved.hidden || {}) }; storeStatusOptions(); }
+    else if (Object.keys(statusOptions.custom).length || Object.keys(statusOptions.hidden).length) prefs.statusOptions = copyStatusOptions();
+  }
+  // Importing adds the backup's custom statuses to the ones already on this device.
+  function withLocalStatuses(incoming) {
+    if (!incoming?.statusOptions) return incoming;
+    const custom = { ...(incoming.statusOptions.custom || {}) };
+    Object.entries(statusOptions.custom).forEach(([key, names]) => { custom[key] = [...new Set([...(custom[key] || []), ...names])]; });
+    return { ...incoming, statusOptions: { custom, hidden: { ...(incoming.statusOptions.hidden || {}) } } };
+  }
   applyStatusOptions();
   const trashStorageKey = `${storageKey}_trash_v1`;
   const readTrash = () => { try { const rows = JSON.parse(localStorage.getItem(trashStorageKey) || "[]"); const fresh = (Array.isArray(rows) ? rows : []).filter(row => row?.item && Date.now() - Number(row.deletedAt) < 30 * 86400000); if (fresh.length !== rows.length) localStorage.setItem(trashStorageKey, JSON.stringify(fresh)); return fresh; } catch (_) { return []; } };
@@ -616,6 +631,7 @@
   };
   function applyPreferences() {
     syncSplashStyle();
+    syncStatusOptions();
     // Runs after every restore of saved preferences (which can bring back the old 30 s default): move it to 5 s once.
     if (!prefs.folderSyncDelayShortened || Number(prefs.folderSyncDelay) === 30 && !prefs.folderSyncDelayMoved) { if (Number(prefs.folderSyncDelay) === 30) prefs.folderSyncDelay = 5; prefs.folderSyncDelayShortened = true; prefs.folderSyncDelayMoved = true; setTimeout(() => persist({ meta: true }), 0); }
     document.body.dataset.page = page;
@@ -701,10 +717,10 @@
     document.documentElement.style.setProperty("--item-art-height", prefs.thumbnailSize === "small" ? "58px" : prefs.thumbnailSize === "large" ? "88px" : "72px");
     document.documentElement.style.setProperty("--discover-art-height", prefs.thumbnailSize === "small" ? "110px" : prefs.thumbnailSize === "large" ? "190px" : "150px");
     const speedMs = prefs.reduceMotion || prefs.animationSpeed === "off" ? 0 : prefs.animationSpeed === "fast" ? 100 : prefs.animationSpeed === "slow" ? 320 : prefs.animationSpeed === "custom" ? Math.round(180 * Math.max(25, Math.min(300, Number(prefs.animationCustom) || 100)) / 100) : 180;
-    document.documentElement.style.setProperty("--speed", `${document.documentElement.dataset.lowend === "true" ? Math.min(speedMs, 120) : speedMs}ms`);
+    document.documentElement.style.setProperty("--speed", `${document.documentElement.dataset.lowend === "true" && prefs.animationSpeed !== "custom" ? Math.min(speedMs, 120) : speedMs}ms`);
     const easing = { smooth: ["cubic-bezier(.2,.7,.2,1)", "cubic-bezier(.32,.72,0,1)"], spring: ["cubic-bezier(.32,.72,0,1)", "cubic-bezier(.32,.72,0,1)"], bouncy: ["cubic-bezier(.34,1.56,.64,1)", "cubic-bezier(.34,1.56,.64,1)"], linear: ["linear", "linear"] }[prefs.animationEasing] || ["cubic-bezier(.2,.7,.2,1)", "cubic-bezier(.32,.72,0,1)"];
     document.documentElement.style.setProperty("--ease-out", easing[0]); document.documentElement.style.setProperty("--ease-spring", easing[1]);
-    Object.entries({ pageAnim: prefs.pageTransition || "slide", cardAnim: prefs.cardEntrance || "rise", stagger: prefs.animationStagger !== false, sheetAnim: prefs.sheetAnimation || "slide", press: prefs.pressEffect || "shrink", hoverLift: prefs.hoverLift === true, navBounce: prefs.navBounce !== false, progressAnim: prefs.progressAnimation !== false, shimmer: prefs.skeletonShimmer !== false }).forEach(([key, value]) => { document.body.dataset[key] = String(value); });
+    Object.entries({ pageAnim: prefs.pageTransition || "slide", tabAnim: prefs.tabAnimation || "slide", cardAnim: prefs.cardEntrance || "rise", stagger: prefs.animationStagger !== false, sheetAnim: prefs.sheetAnimation || "slide", press: prefs.pressEffect || "shrink", hoverLift: prefs.hoverLift === true, navBounce: prefs.navBounce !== false, progressAnim: prefs.progressAnimation !== false, shimmer: prefs.skeletonShimmer !== false }).forEach(([key, value]) => { document.body.dataset[key] = String(value); });
     const fontFamily = fontFamilies[prefs.font] || fontFamilies.inter;
     root.style.setProperty("--font-family", fontFamily);
     root.style.setProperty("--font-heading", fontFamily);
@@ -832,6 +848,11 @@
     image.dataset.loaded = "true";
     // A wide picture standing in for missing portrait art is shown whole rather than cropped to a sliver.
     image.dataset.shape = image.naturalWidth > image.naturalHeight * 1.15 ? "wide" : "tall";
+    // Discover posters fill the rest of the frame with a blurred copy of the wide picture.
+    const frame = image.closest(".discover-catalog-poster");
+    if (!frame) return;
+    frame.toggleAttribute("data-wide", image.dataset.shape === "wide");
+    if (image.dataset.shape === "wide") frame.style.setProperty("--wide-art", `url("${image.currentSrc || image.src}")`);
   }, true));
   document.addEventListener("visibilitychange", () => { if (document.hidden) saveSessionUi(); else { lastVisibleScrollHash = location.hash || "#games"; lastVisibleScrollY = Math.max(0, Math.round(window.scrollY || 0)); } });
   function goto(next, updateHistory = true, back = false) {
@@ -2163,7 +2184,7 @@
           detailPreview = null; detailItemId = saved.id; detailData = saved.cachedDetails || null; detailError = ""; detailLoading = true;
           goto("details");
           const pending = mixEnrichmentByItem.get(String(saved.id));
-          if (pending) pending.then(loaded => {
+          if (pending && navigator.onLine && prefs.metadataMode !== "offline") pending.then(loaded => {
             if (page === "details" && String(detailItemId) === String(saved.id)) { detailData = loaded || saved.cachedDetails || null; detailLoading = false; render(); }
           });
           else loadDetails();
@@ -2833,6 +2854,7 @@
     const removedIndex = removedEntry ? items.indexOf(removedEntry) : -1, removedCopy = removedEntry ? cloneJson(removedEntry) : null;
     if (exists) { backupBeforeBulk(); const trash = readTrash(); trash.unshift({ item: removedCopy, index: removedIndex, deletedAt: Date.now() }); if (!writeTrash(trash)) { toast("Recently deleted is full, so nothing was deleted. Empty it in Settings and try again."); return; } logChange("removed", `Deleted ${removedEntry?.title || "a game"}`, [id]); }
     if (exists) items = items.filter(entry => String(entry.id) !== String(id));
+    if (exists && syncJob) { syncJob.queue = syncJob.queue.filter(entry => String(entry.id) !== String(id)); syncJob.entries = syncJob.entries.filter(entry => String(entry.id) !== String(id)); rebuildSyncIndex(syncJob); }
     const requestedPage = returnPage === "details" ? detailReturnPage : returnPage;
     const destination = requestedPage && requestedPage !== "details" && requestedPage in titles ? requestedPage : "dashboard";
     entryDraftId = null;
@@ -3101,9 +3123,10 @@
     return null;
   }
   function cachedDiscoverSections(record, { forceRefresh = false, offline = false, now = Date.now() } = {}) {
-    if (!record || !Array.isArray(record.sections)) return null;
+    if (!record || !Array.isArray(record.sections) || !record.sections.length) return null;
     const fetchedAt = Number(record.fetchedAt) || 0;
-    const fresh = fetchedAt > 0 && Math.max(0, now - fetchedAt) < 24 * 60 * 60 * 1000;
+    // Shelves saved while a source was failing are tried again after ten minutes, not a day.
+    const fresh = fetchedAt > 0 && Math.max(0, now - fetchedAt) < 24 * 60 * 60 * 1000 && (!record.partial || now - fetchedAt < 10 * 60 * 1000);
     return !forceRefresh && (fresh || offline) ? record.sections : null;
   }
   async function loadDiscoverSuggestions(forceRefresh = false) {
@@ -3154,7 +3177,7 @@
       try {
         sections = await Promise.race([
           window.SplitAppDiscovery.trending(category, { ...detailSettings({ forceRefresh }), ...(controller ? { signal: controller.signal } : {}) }, sourceKey),
-          new Promise((_, reject) => { suggestionsTimeout = setTimeout(() => reject(new Error("Suggestions took too long to load.")), 8000); })
+          new Promise((_, reject) => { suggestionsTimeout = setTimeout(() => reject(new Error("Suggestions took too long to load.")), 25000); })
         ]);
       }
       catch (error) {
@@ -3170,9 +3193,21 @@
         return;
       } finally { clearTimeout(suggestionsTimeout); }
       if (suggestionsPendingKey === cacheKey) suggestionsPendingKey = "";
-      const record = { version: 1, fetchedAt: Date.now(), sections };
-      suggestionsCache = { key: cacheKey, record };
-      try { await window.SplitAppIDB?.setMetaValue?.(`discover-shelf-v1:${cacheKey}`, record); } catch (_) {}
+      // An empty answer is not worth storing over shelves that already work.
+      if (!sections?.length && cachedRecord?.sections?.length) sections = cachedRecord.sections;
+      else if (sections?.length) {
+        const partial = Boolean(sections.warnings?.length);
+        // Keep the saved shelves of a source that did not answer this time.
+        if (partial && cachedRecord?.sections) {
+          const loaded = new Set(sections.map(section => section.title)), warnings = sections.warnings;
+          sections = [...sections, ...cachedRecord.sections.filter(section => !loaded.has(section.title))];
+          sections.warnings = warnings;
+        }
+        const record = { version: 1, fetchedAt: Date.now(), sections };
+        if (partial) record.partial = true;
+        suggestionsCache = { key: cacheKey, record };
+        try { await window.SplitAppIDB?.setMetaValue?.(`discover-shelf-v1:${cacheKey}`, record); } catch (_) {}
+      }
     }
     if (suggestionsAbortController === controller) suggestionsAbortController = null;
     if (requestId !== suggestionsRequest || page !== "discover" || (discoverQuery.trim() && discoverQuery === discoverSubmitted)) return;
@@ -3379,7 +3414,7 @@
       return (rows || []).slice(0, 60).map(row => ({ ...row, inLibrary: libraryKeys.has(`${row.source}:${row.providerId}`) || Boolean(findLibraryMatch(row)) }));
     };
     if (!query && setupTrending.rows) { setupState.rows = withLibraryStatus(setupTrending.rows); setupState.loading = false; setGrid(); return; }
-    if (prefs.metadataMode === "offline") { setupState.rows = []; setupState.loading = false; setupState.error = "Quick setup needs an internet connection."; setGrid(); return; }
+    if (prefs.metadataMode === "offline" || !navigator.onLine) { setupState.rows = []; setupState.loading = false; setupState.error = "Quick setup needs an internet connection."; setGrid(); return; }
     if (query) setupState.rows = [];
     setupState.loading = true; setGrid();
     setupAbort?.abort(); setupAbort = query && typeof AbortController === "function" ? new AbortController() : null;
@@ -3832,7 +3867,7 @@
     if (page !== "steam" || state.loading) return;
     const code = steamCode(), region = steamPriceRegions[code] || "us", f = state.filters;
     const key = state.tab === "charts" ? state.chart : steamSetKey();
-    const have = state.tab === "charts" ? state[state.chart] : state.sets[key]?.rows;
+    const have = state.tab === "charts" ? state[key] : state.sets[key]?.rows;
     const stamp = state.tab === "charts" ? state.chartAt[key] || 0 : state.sets[key]?.at || 0;
     const STEAM_TTL = 24 * 60 * 60 * 1000;
     if (have && !force && Date.now() - stamp < STEAM_TTL) return;
@@ -3841,7 +3876,7 @@
       try {
         const stored = await window.SplitAppIDB?.getMetaValue?.(`steam-page-v1:${key}`);
         if (stored && Array.isArray(stored.rows) && Date.now() - Number(stored.at) < STEAM_TTL) {
-          if (state.tab === "charts") { Object.assign(state.names, stored.names || {}); Object.assign(state.images, stored.images || {}); state[state.chart] = stored.rows; state.chartAt[key] = state.at = stored.at; }
+          if (state.tab === "charts") { Object.assign(state.names, stored.names || {}); Object.assign(state.images, stored.images || {}); state[key] = stored.rows; state.chartAt[key] = state.at = stored.at; }
           else state.sets[key] = { rows: stored.rows, at: stored.at };
           if (page === "steam") render();
           return;
@@ -3861,7 +3896,7 @@
     };
     try {
       if (state.tab === "charts") {
-        const endpoint = state.chart === "live" ? "GetGamesByConcurrentPlayers" : "GetMostPlayedGames";
+        const endpoint = key === "live" ? "GetGamesByConcurrentPlayers" : "GetMostPlayedGames";
         const data = await request(`https://api.steampowered.com/ISteamChartsService/${endpoint}/v1/`);
         const ranks = (data?.response?.ranks || []).slice(0, 100);
         const missing = ranks.map(row => row.appid).filter(id => !state.names[id]);
@@ -3870,9 +3905,9 @@
           const named = await request(`https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=${input}`);
           (named?.response?.store_items || []).forEach(row => { if (row?.appid && row.name) { state.names[row.appid] = row.name; state.images[row.appid] = steamAssetUrl(row, "small_capsule"); } });
         }
-        state[state.chart] = ranks.map(row => ({ id: row.appid, rank: row.rank, name: state.names[row.appid] || `App ${row.appid}`, image: state.images[row.appid] || "", now: Number(row.concurrent_in_game) || 0, peak: Number(row.peak_in_game) || 0, last: Number(row.last_week_rank) || 0 }));
+        state[key] = ranks.map(row => ({ id: row.appid, rank: row.rank, name: state.names[row.appid] || `App ${row.appid}`, image: state.images[row.appid] || "", now: Number(row.concurrent_in_game) || 0, peak: Number(row.peak_in_game) || 0, last: Number(row.last_week_rank) || 0 }));
         state.chartAt[key] = state.at = Date.now();
-        try { await window.SplitAppIDB?.setMetaValue?.(`steam-page-v1:${key}`, { at: state.at, rows: state[state.chart], names: state.names, images: state.images }); } catch (_) {}
+        try { await window.SplitAppIDB?.setMetaValue?.(`steam-page-v1:${key}`, { at: state.at, rows: state[key], names: state.names, images: state.images }); } catch (_) {}
       } else {
         let rows = [];
         if (state.tab === "sales") {
@@ -4336,12 +4371,12 @@
         if (requestId === detailRequest && page === "details" && Object.keys(localImageData || {}).length) { item.localImageData = localImageData; render(); }
       }).catch(() => {});
     }
-    if (!item.metadataSource || !item.providerId) { detailLoading = false; return; }
+    if (!item.metadataSource || !item.providerId) { detailLoading = false; render(); return; }
     const singleSource = !isPreview && item.category === "game" && item.metadataSource !== "mix" && hasCachedDetails && Boolean(window.SplitAppMix?.load);
     const mixDue = singleSource && Date.now() - (Number(item.mixTriedAt) || 0) > 6 * 3600000;
     const mixOnly = !force && hasCachedDetails && detailCacheIsFresh(item) && mixDue;
     if (!force && hasCachedDetails && detailCacheIsFresh(item) && !mixDue) { detailLoading = false; return; }
-    if (prefs.metadataMode === "offline" || !navigator.onLine) { detailLoading = false; return; }
+    if (prefs.metadataMode === "offline" || !navigator.onLine) { detailLoading = false; render(); return; }
     // Stale cached content stays visible while this refresh runs in the background.
     detailLoading = !hasCachedDetails;
     if (detailLoading) render();
@@ -4755,6 +4790,8 @@
     }
     const ratingChange = key === "ratingFormat" && value !== prefs.ratingFormat ? convertRatingScale(prefs.ratingFormat === "10-point" ? 10 : 5, value === "10-point" ? 10 : 5) : null;
     prefs[key] = value;
+    // Moving the speed slider selects the custom speed it sets.
+    if (key === "animationCustom") { prefs.animationCustom = Number(value) || 100; prefs.animationSpeed = "custom"; setTimeout(render, 0); }
     if (key === "artworkFormat") { packBackfill.autoTries = 0; if (value !== "images") scheduleAutoPackBackfill(10000); }
     if (key === "detailCacheMode") {
       if (value === "javascript") hydratedDetails.clear();
@@ -4809,7 +4846,7 @@
       textSize: { small: "type", normal: "text", large: "text-cursor-input" },
       animationSpeed: { off: "pause", fast: "zap", normal: "gauge", slow: "turtle", custom: "sliders-horizontal" },
       animationEasing: { smooth: "spline", spring: "activity", bouncy: "repeat", linear: "move-right" },
-      pageTransition: { slide: "move-right", fade: "cloud", zoom: "maximize-2", rise: "move-up", flip: "flip-horizontal", none: "ban" },
+      pageTransition: { slide: "move-right", fade: "cloud", zoom: "maximize-2", rise: "move-up", flip: "flip-horizontal", lift: "arrow-up", reveal: "chevrons-down", none: "ban" },
       cardEntrance: { rise: "arrow-up-from-line", fade: "cloud", pop: "sparkles", slide: "move-right", none: "ban" },
       sheetAnimation: { slide: "panel-bottom", pop: "maximize-2", fade: "cloud" },
       pressEffect: { shrink: "pointer", soft: "hand", none: "pointer-off" },
@@ -4933,7 +4970,8 @@
   let exportOptions = { format: "json", ratings: prefs.backupIncludeRatings !== false };
   // Manual exports honor the ratings option. Reviews/notes stay out of every export; safety backups always retain ratings.
   function exportableItems(silent, opts = exportOptions) {
-    if (silent) return items.slice();
+    // Copied now: callers change the records right after starting an automatic backup.
+    if (silent) return items.map(item => ({ ...item }));
     return items.map(item => { const copy = { ...item }; delete copy.review; delete copy.reviews; delete copy.notes; if (!opts.ratings && !silent) { delete copy.rating; delete copy.ratingExact; } return copy; });
   }
   const csvCell = value => { const text = String(value ?? ""); return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text; };
@@ -4975,12 +5013,13 @@
   async function exportListBody({ silent = false, password = "", share = false, label = "" } = {}) {
     const backend = window.SplitAppBackend;
     const exportItems = exportableItems(silent);
+    const exportState = silent ? { history: history.map(entry => ({ ...entry })), preferences: JSON.parse(JSON.stringify(prefs)) } : { history, preferences: prefs };
     if (password && (!nativeAndroid || !backend?.exportLibrary)) { toast("Password-protected transfer files are currently available in the Android app."); return; }
     if (nativeAndroid && backend?.exportLibrary) {
       let lastToast = 0;
       try {
         if (!silent && !share) toast("Choose where to save your library…");
-        const result = await backend.exportLibrary({ items: exportItems, history, preferences: prefs }, { mode: silent ? "folder" : share ? "share" : "ask", password, label, onProgress: (done, total, status) => {
+        const result = await backend.exportLibrary({ items: exportItems, ...exportState }, { mode: silent ? "folder" : share ? "share" : "ask", password, label, onProgress: (done, total, status) => {
           if (status?.notificationsAllowed === false) { toast("Allow notifications to see export progress while SavePoint is in the background."); lastToast = Date.now(); return; }
           setTransfer("export", total ? done / total * 100 : 0, "Exporting backup");
           if (Date.now() - lastToast > 700 && done < total) { lastToast = Date.now(); toast(`Exporting… ${Math.round(done / total * 100)}%`); }
@@ -5016,7 +5055,7 @@
     for (const [field, key] of [["avatar", "savepoint_profile_avatar"], ["cover", "savepoint_profile_cover"]]) {
       try { const image = localStorage.getItem(key) || ""; if (/^data:image\//i.test(image)) profileImages[field] = image; } catch (_) {}
     }
-    await writePart(`],"history":${JSON.stringify(history)},"preferences":${JSON.stringify(prefs)},"profileImages":${JSON.stringify(profileImages)}}`);
+    await writePart(`],"history":${JSON.stringify(exportState.history)},"preferences":${JSON.stringify(exportState.preferences)},"profileImages":${JSON.stringify(profileImages)}}`);
     if (writable) { await writable.close(); toast("Export ready."); return; }
     let blob = new Blob(parts, { type: "application/json" }), name = fileName;
     if (typeof CompressionStream === "function") { try { blob = await new Response(blob.stream().pipeThrough(new CompressionStream("gzip"))).blob(); name = `${fileName}.gz`; } catch (_) {} }
@@ -5304,7 +5343,7 @@
     await new Promise(resolve => requestAnimationFrame(resolve));
     items = [...fresh, ...items];
     history = [...(importState.importedHistory || []), ...history].sort((a, b) => (Number(b.at) || Date.parse(b.at) || 0) - (Number(a.at) || Date.parse(a.at) || 0));
-    if (importState.preferences) Object.assign(prefs, window.SplitAppBackend?.keepSecrets?.(importState.preferences, prefs) ?? importState.preferences);
+    if (importState.preferences) { const incoming = withLocalStatuses(importState.preferences); Object.assign(prefs, window.SplitAppBackend?.keepSecrets?.(incoming, prefs) ?? incoming); syncStatusOptions(); }
     refreshSourceRegistry(); applyPreferences();
     for (const [field, key] of [["avatar", "savepoint_profile_avatar"], ["cover", "savepoint_profile_cover"]]) {
       if (/^data:image\//i.test(String(importState.profileImages?.[field] || ""))) { try { localStorage.setItem(key, importState.profileImages[field]); } catch (_) {} }
@@ -5420,6 +5459,8 @@
     const games = list.filter(item => item.category === "game");
     if (!canSync || !games.length) return false;
     if (syncJob && !syncJob.finished) {
+      // A list left over from an interrupted session is paused; adding to it must still fetch.
+      if (syncJob.paused && syncJob.restoredPending) setSyncPaused(false, { quiet: true });
       // A game already in the list is re-queued (never listed twice); one being fetched right now is fetched again when it finishes, so a Fix match is not lost.
       for (const game of games) {
         const existing = syncJob.entryById.get(String(game.id));
@@ -5675,7 +5716,7 @@
     persist({ meta: true }); applyPreferences(); historyPush(); closePopup($("#dashboard-filter-dialog")); render();
   }
   function resetAnimations() {
-    ["reduceMotion", "animationSpeed", "animationCustom", "animationEasing", "pageTransition", "cardEntrance", "animationStagger", "sheetAnimation", "pressEffect", "hoverLift", "navBounce", "progressAnimation", "skeletonShimmer"].forEach(key => { prefs[key] = JSON.parse(JSON.stringify(prefsDefaults[key])); });
+    ["reduceMotion", "tabAnimation", "animationSpeed", "animationCustom", "animationEasing", "pageTransition", "cardEntrance", "animationStagger", "sheetAnimation", "pressEffect", "hoverLift", "navBounce", "progressAnimation", "skeletonShimmer"].forEach(key => { prefs[key] = JSON.parse(JSON.stringify(prefsDefaults[key])); });
     persist({ meta: true }); applyPreferences(); render(); toast("Animation settings restored.");
   }
   function previewAnimations() {
@@ -6755,13 +6796,14 @@
     saveLibrarySnapshot();
     applyDefaultGoals();
   }
-  // Time-to-beat -> goal: a game with no goal gets its HowLongToBeat main-story hours; an automatic goal follows later updates, a goal you set yourself is never touched.
+  // Time-to-beat -> goal: a game with no goal gets its HowLongToBeat Main story + extras hours (main story if that is missing); an automatic goal follows later updates, a goal you set yourself is never touched.
   function applyDefaultGoal(item) {
     const facts = { ...(item?.cachedDetails?.facts || {}), ...(item?.facts || {}) };
-    const useExtrasDefault = item?.status === "Completed" && item.completionTarget === "extrasHours";
-    const targetKey = useExtrasDefault
-      ? (["extrasHours", "mainHours", "completionistHours"].find(key => Number(facts[key]) > 0) || "")
-      : ((Number(item.goal) || 0) ? ["mainHours", "extrasHours", "completionistHours"] : ["extrasHours", "mainHours", "completionistHours"]).find(key => Number(facts[key]) > 0) || "";
+    const completed = item?.status === "Completed";
+    const useExtrasDefault = completed && item.completionTarget === "extrasHours";
+    // A finished game keeps the section it was finished on; every other game prefers Main story + extras, also when it replaces an earlier main-story goal.
+    const preferred = completed && (item.completionTarget || Number(item.goal)) ? [item.completionTarget || "mainHours"] : [];
+    const targetKey = [...preferred, "extrasHours", "mainHours", "completionistHours"].find(key => Number(facts[key]) > 0) || "";
     const hours = Number(facts[targetKey]) || 0;
     if (!hours) return false;
     const goal = Number(item.goal) || 0;
@@ -6769,8 +6811,8 @@
     const waitingForQuickSetup = useExtrasDefault && item.quickSetupPending;
     if (goal && !(item.goalAutoValue && goal === Number(item.goalAutoValue)) && !waitingForQuickSetup) return false;
     const changed = goal !== hours || (item.quickSetupCompleted && Number(item.progress) < hours);
-    // A new game with no goal starts on Main story + extras; the selected time-to-beat section is remembered so the details page and the status follow it.
-    if (!goal && !item.completionTarget) item.completionTarget = targetKey;
+    // The selected time-to-beat section is remembered so the details page and the status follow it.
+    if (!completed || !item.completionTarget) item.completionTarget = targetKey;
     item.goal = hours; item.goalAutoValue = hours;
     if (useExtrasDefault) {
       item.completionTargetHours = hours;
@@ -7322,7 +7364,9 @@
   async function restoreNativeData({ fast = false } = {}) {
     if (!window.SplitAppBackend?.load) return;
     const initialRevision = localMutationRevision;
-    let initialItems = null;
+    // Taken before the await, so edits, deletions and additions made while loading can be told apart.
+    const snapshotOf = item => JSON.stringify(item, (key, value) => key === "cachedDetails" || key.startsWith("local") ? undefined : value);
+    const initialItems = new Map(items.map(item => [String(item.id), snapshotOf(item)]));
     const initialPreferences = JSON.parse(JSON.stringify(prefs));
     try {
       const restored = await window.SplitAppBackend.load({ fast });
@@ -7350,14 +7394,11 @@
           Object.assign(prefs, JSON.parse(JSON.stringify(prefsDefaults)), nativePreferences);
         } else Object.assign(prefs, nativePreferences);
       } else {
-        // Normal large-library starts do not need a second serialized copy of
-        // every item. Allocate snapshots only when a local edit raced restore.
-        initialItems ||= new Map(items.map(item => [String(item.id), JSON.stringify(item)]));
         const currentItems = new Map(items.map(item => [String(item.id), item]));
         const mergedItems = new Map(nativeItems.map(item => [String(item.id), item]));
         for (const id of initialItems.keys()) if (!currentItems.has(id)) mergedItems.delete(id);
         for (const [id, item] of currentItems) {
-          if (!initialItems.has(id) || initialItems.get(id) !== JSON.stringify(item)) mergedItems.set(id, item);
+          if (!initialItems.has(id) || initialItems.get(id) !== snapshotOf(item)) mergedItems.set(id, item);
         }
         items = [...mergedItems.values()];
         history = [...new Map([...history, ...nativeHistory].map(entry => [JSON.stringify(entry), entry])).values()];

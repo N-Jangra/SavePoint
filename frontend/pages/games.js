@@ -3,16 +3,22 @@
   window.SplitAppPages = window.SplitAppPages || {};
   const hoursText = value => `${Math.round((Number(value) || 0) * 10) / 10}`;
   const statusOf = item => String(item?.status || "").toLowerCase();
+  // Fetched details keep the date in facts.released. A bare year or month is not a date: it must not read as "Out now".
+  const releaseStamp = item => {
+    const text = String(item.releaseDate || item.facts?.released || "").trim();
+    if (!/^\d{4}-\d{2}-\d{2}/.test(text) && !(/\d{4}/.test(text) && /(^|\D)\d{1,2}(\D|$)/.test(text))) return 0;
+    return Date.parse(text) || 0;
+  };
   const ongoingOf = items => items.filter(item => statusOf(item) === "playing").sort((a, b) => (Number(b.lastProgressAt) || Number(b.updatedAt) || 0) - (Number(a.lastProgressAt) || Number(a.updatedAt) || 0));
   // Upcoming = games you plan to play: announced (Upcoming) and waiting in the backlog. Dropped / On Hold / Completed never show here.
   const upcomingOf = items => items.filter(item => ["upcoming", "backlog"].includes(statusOf(item))).sort((a, b) => {
     const rank = item => statusOf(item) === "upcoming" ? 0 : 1;
     if (rank(a) !== rank(b)) return rank(a) - rank(b);
-    const left = Date.parse(a.releaseDate || "") || Infinity, right = Date.parse(b.releaseDate || "") || Infinity;
+    const left = releaseStamp(a) || Infinity, right = releaseStamp(b) || Infinity;
     return left - right || String(a.title || "").localeCompare(String(b.title || ""), undefined, { sensitivity: "base" });
   });
   const releaseLabel = item => {
-    const stamp = Date.parse(item.releaseDate || "");
+    const stamp = releaseStamp(item);
     if (stamp > 0) {
       const days = Math.ceil((stamp - Date.now()) / 86400000);
       return days <= 0 ? "Out now" : days === 1 ? "Tomorrow" : days < 60 ? `${days} days` : new Date(stamp).toLocaleDateString(undefined, { month: "short", year: "numeric" });
