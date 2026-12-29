@@ -33,6 +33,9 @@ All notable changes are recorded here. The project follows [Keep a Changelog](ht
 - Discover pictures that only exist in landscape (free-to-play games, Steam hardware and soundtracks) fill the poster frame with a blurred copy instead of leaving bare bands.
 - A custom animation speed you chose is no longer capped on low-memory devices.
 - The rating stars are wider and easier to tap.
+- The folder database and each game's folder keep the saved details of games you have not opened, so they survive a reinstall. A game whose details were already lost is downloaded again by the next sync.
+- A game with no saved details now keeps what the available sources return when another source (such as RAWG without a key) does not answer; that source is fetched by a later sync.
+- The downloaded update APK is saved in the phone's Downloads folder (Android 10 and newer), and is deleted the next time the app starts once that version is installed.
 - Version metadata is 0.2.7 (Android versionCode 218).
 
 ## [0.2.6] — 2026-12-29

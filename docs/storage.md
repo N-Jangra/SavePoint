@@ -146,6 +146,8 @@ Steam prices are stored in two places. The game itself keeps `facts.price`, `fac
 - Edits made while the library loads are kept.
 - An empty Discover result is not cached.
 
+Folder writes read saved details back from the database first, so `database.json` and each game's `index.json` carry them.
+
 ## Secrets, backups and widget data (0.2.6)
 
 - API keys and cookies are left out of the folder database and plain backups; password-protected transfers still carry them.
