@@ -2754,6 +2754,3 @@ html[data-lowend=true] body .settings-subpage-heading{-webkit-backdrop-filter:no
 html[data-lowend=true] body[data-page="statistics"] .stats-overview > .analytics-page-heading,
 html[data-lowend=true] body[data-page="statistics"] .stats-subpage > .analytics-page-heading{-webkit-backdrop-filter:none !important;backdrop-filter:none !important;background:var(--surface) !important}
 
-/* Franchise groups on the profile. */
-.franchise-name { margin:10px 16px 6px; font-size:.86rem; }
-.franchise-name small { font-weight:500; color:var(--muted); margin-left:6px; }

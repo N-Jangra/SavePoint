@@ -624,3 +624,7 @@ button.ios-pill.active em{background:color-mix(in srgb,var(--accent) 16%,transpa
 .discover-page.settings-detail-page{padding-top:0!important}
 
 .source-option small a{color:var(--accent-text,var(--accent));font-weight:800;text-decoration:none}
+
+/* Add form: the field after the description needs its own space. */
+body[data-page="add"] .add-desc + .add-entry-field { margin-top: 12px; }
+body[data-page="add"] .add-rating-row .add-stars { justify-content: center; }
