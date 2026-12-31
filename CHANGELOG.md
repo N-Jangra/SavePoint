@@ -2,6 +2,22 @@
 
 All notable changes are recorded here. The project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.0.0] — 2026-12-31
+
+### Changed
+
+- Bloom glows on bars and icons only, no longer on text.
+
+### Removed
+
+- The Franchises section on Profile.
+
+### Fixed
+
+- Spacing below Description on the Add form, and the rating stars are centred.
+- Removed the extra space above and below the search bar on the Favorites and Library pages.
+- The underline of the open tab no longer blinks when a page is redrawn.
+
 ## [0.2.7] — 2026-12-29
 
 ### Added
