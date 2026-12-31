@@ -1563,3 +1563,6 @@ body[data-page="discover"] .discover-search-loading > header > span { color: var
 .profile-identity { padding-bottom: 6px; }
 .profile-identity .profile-add-manual { min-height: 40px; margin: 0 0 12px auto; padding: 0 16px; font-size: 14px; }
 .profile-poster-title { bottom: 8px; padding: 22px 8px 9px; }
+
+/* The profile page gap must not spread the list pages apart around their search bar. */
+.profile-page.profile-list-page, .profile-page.profile-collection-page { gap: 0; }
